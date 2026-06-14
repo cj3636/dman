@@ -3,14 +3,15 @@ package config
 import (
 	"errors"
 	"fmt"
-	"git.tyss.io/cj3636/dman/pkg/model"
-	"github.com/bmatcuk/doublestar/v4"
-	"gopkg.in/yaml.v3"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"git.tyss.io/cj3636/dman/pkg/model"
+	"github.com/bmatcuk/doublestar/v4"
+	"gopkg.in/yaml.v3"
 )
 
 type User struct {
@@ -56,6 +57,8 @@ type Config struct {
 	Users         map[string]User `yaml:"users" json:"users"`
 	Redis         Redis           `yaml:"redis" json:"redis"`
 	Maria         Maria           `yaml:"db" json:"db"`
+	Limits        model.Limits    `yaml:"limits" json:"limits"`
+	Safety        model.Safety    `yaml:"safety" json:"safety"`
 	path          string          // loaded from
 }
 

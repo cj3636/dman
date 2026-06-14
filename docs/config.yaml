@@ -4,6 +4,27 @@ auth_token: change-me
 server_url: http://localhost:3626
 storage_driver: disk
 
+# Limits configuration (optional)
+limits:
+  enabled: false
+  max_file_size: 0
+  max_transfer_size: 0
+  max_extracted_size: 0
+  max_file_count: 0
+  max_path_length: 0
+  max_operation_duration: 0
+  max_concurrent_operations: 0
+
+# Safety configuration (optional)
+safety:
+  enabled: true
+  warn:
+    max_change_percentage: 25.0
+    max_delete_percentage: 15.0
+  refuse:
+    max_change_percentage: 50.0
+    max_delete_percentage: 30.0
+
 # Global tracking patterns applied to every user unless they override track
 track:
   - .agent

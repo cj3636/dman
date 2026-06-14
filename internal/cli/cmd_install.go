@@ -22,6 +22,7 @@ var installJSON bool
 var installGzip bool
 var installDryRun bool
 var installVerbose bool
+var installAllowLargeDelta bool
 
 func init() {
 	installCmd.Flags().BoolVar(&installBulk, "bulk", false, "use tar bulk install endpoint")
@@ -29,6 +30,7 @@ func init() {
 	installCmd.Flags().BoolVar(&installGzip, "gzip", false, "request gzip compressed bulk tar")
 	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "plan operation without executing")
 	installCmd.Flags().BoolVar(&installVerbose, "verbose", false, "show detailed plan actions")
+	installCmd.Flags().BoolVar(&installAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
 }
 
 var installCmd = &cobra.Command{
@@ -46,7 +48,12 @@ var installCmd = &cobra.Command{
 		}
 		reqBody := model.CompareRequest{Users: c.UserNames(), Inventory: inv}
 		client := transfer.New(c.ServerURL, c.AuthToken)
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		timeoutDuration := 60 * time.Second
+		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {
+			timeoutDuration = time.Duration(c.Limits.MaxOperationDuration) * time.Second
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), timeoutDuration)
 		defer cancel()
 
 		changes, err := client.Compare(ctx, reqBody, false)
@@ -54,12 +61,35 @@ var installCmd = &cobra.Command{
 			return err
 		}
 
+		// Get server total files and bytes
+		serverTotalFiles := 0
+		var serverTotalBytes int64 = 0
+		if st, err := client.Status(ctx); err == nil {
+			serverTotalFiles = int(st.FilesTotal)
+			serverTotalBytes = st.BytesTotal
+		}
+
 		op := "install"
 		p := plan.BuildPlan(op, changes)
+
+		safetyRes := plan.EvaluateSafety(c, p, inv, serverTotalFiles, serverTotalBytes)
+		for _, w := range safetyRes.Warnings {
+			p.AddWarning(w)
+		}
+		if safetyRes.Refused && !installAllowLargeDelta {
+			p.AddError(safetyRes.Reason)
+		}
 
 		if installDryRun {
 			plan.PrintPlan(p, installJSON, installVerbose)
 			return nil
+		}
+
+		if safetyRes.Refused && !installAllowLargeDelta {
+			if installJSON {
+				plan.PrintPlan(p, true, false)
+			}
+			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
 		}
 
 		if installBulk {

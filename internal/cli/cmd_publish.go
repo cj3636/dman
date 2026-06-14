@@ -23,6 +23,7 @@ var publishJSON bool
 var publishGzip bool
 var publishDryRun bool
 var publishVerbose bool
+var publishAllowLargeDelta bool
 
 func init() {
 	publishCmd.Flags().BoolVar(&publishBulk, "bulk", false, "use tar bulk publish endpoint")
@@ -31,6 +32,7 @@ func init() {
 	publishCmd.Flags().BoolVar(&publishGzip, "gzip", false, "gzip compress bulk tar payload")
 	publishCmd.Flags().BoolVar(&publishDryRun, "dry-run", false, "plan operation without executing")
 	publishCmd.Flags().BoolVar(&publishVerbose, "verbose", false, "show detailed plan actions")
+	publishCmd.Flags().BoolVar(&publishAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
 }
 
 var publishCmd = &cobra.Command{
@@ -49,7 +51,12 @@ var publishCmd = &cobra.Command{
 		reqBody := model.CompareRequest{Users: c.UserNames(), Inventory: inv}
 		client := transfer.New(c.ServerURL, c.AuthToken)
 
-		rootCtx, rootCancel := context.WithTimeout(context.Background(), 90*time.Second)
+		timeoutDuration := 90 * time.Second
+		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {
+			timeoutDuration = time.Duration(c.Limits.MaxOperationDuration) * time.Second
+		}
+
+		rootCtx, rootCancel := context.WithTimeout(context.Background(), timeoutDuration)
 		defer rootCancel()
 
 		changes, err := client.Compare(rootCtx, reqBody, false)
@@ -64,9 +71,24 @@ var publishCmd = &cobra.Command{
 
 		p := plan.BuildPlan(op, changes)
 
+		safetyRes := plan.EvaluateSafety(c, p, inv, 0, 0)
+		for _, w := range safetyRes.Warnings {
+			p.AddWarning(w)
+		}
+		if safetyRes.Refused && !publishAllowLargeDelta {
+			p.AddError(safetyRes.Reason)
+		}
+
 		if publishDryRun {
 			plan.PrintPlan(p, publishJSON, publishVerbose)
 			return nil
+		}
+
+		if safetyRes.Refused && !publishAllowLargeDelta {
+			if publishJSON {
+				plan.PrintPlan(p, true, false)
+			}
+			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
 		}
 
 		// execution

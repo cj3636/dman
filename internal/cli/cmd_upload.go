@@ -16,11 +16,13 @@ import (
 var uploadDryRun bool
 var uploadVerbose bool
 var uploadJSON bool
+var uploadAllowLargeDelta bool
 
 func init() {
 	uploadCmd.Flags().BoolVar(&uploadDryRun, "dry-run", false, "plan operation without executing")
 	uploadCmd.Flags().BoolVar(&uploadVerbose, "verbose", false, "show detailed plan actions")
 	uploadCmd.Flags().BoolVar(&uploadJSON, "json", false, "output JSON summary")
+	uploadCmd.Flags().BoolVar(&uploadAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
 }
 
 var uploadCmd = &cobra.Command{
@@ -58,13 +60,34 @@ var uploadCmd = &cobra.Command{
 		})
 		p.BytesTransferred += fi.Size()
 
+		safetyRes := plan.EvaluateSafety(c, p, nil, 0, 0)
+		for _, w := range safetyRes.Warnings {
+			p.AddWarning(w)
+		}
+		if safetyRes.Refused && !uploadAllowLargeDelta {
+			p.AddError(safetyRes.Reason)
+		}
+
 		if uploadDryRun {
 			plan.PrintPlan(p, uploadJSON, uploadVerbose)
 			return nil
 		}
 
+		if safetyRes.Refused && !uploadAllowLargeDelta {
+			if uploadJSON {
+				plan.PrintPlan(p, true, false)
+			}
+			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
+		}
+
 		client := transfer.New(c.ServerURL, c.AuthToken)
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
+		timeoutDuration := 30 * time.Second
+		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {
+			timeoutDuration = time.Duration(c.Limits.MaxOperationDuration) * time.Second
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), timeoutDuration)
 		defer cancel()
 		if err := client.UploadFile(ctx, user, filepath.ToSlash(rel), f); err != nil {
 			return err

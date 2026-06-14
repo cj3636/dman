@@ -17,11 +17,13 @@ import (
 var downloadDryRun bool
 var downloadVerbose bool
 var downloadJSON bool
+var downloadAllowLargeDelta bool
 
 func init() {
 	downloadCmd.Flags().BoolVar(&downloadDryRun, "dry-run", false, "plan operation without executing")
 	downloadCmd.Flags().BoolVar(&downloadVerbose, "verbose", false, "show detailed plan actions")
 	downloadCmd.Flags().BoolVar(&downloadJSON, "json", false, "output JSON summary")
+	downloadCmd.Flags().BoolVar(&downloadAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
 }
 
 var downloadCmd = &cobra.Command{
@@ -47,16 +49,37 @@ var downloadCmd = &cobra.Command{
 			Path: filepath.ToSlash(rel),
 		})
 
+		safetyRes := plan.EvaluateSafety(c, p, nil, 0, 0)
+		for _, w := range safetyRes.Warnings {
+			p.AddWarning(w)
+		}
+		if safetyRes.Refused && !downloadAllowLargeDelta {
+			p.AddError(safetyRes.Reason)
+		}
+
 		if downloadDryRun {
 			plan.PrintPlan(p, downloadJSON, downloadVerbose)
 			return nil
+		}
+
+		if safetyRes.Refused && !downloadAllowLargeDelta {
+			if downloadJSON {
+				plan.PrintPlan(p, true, false)
+			}
+			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
 		}
 
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 			return err
 		}
 		client := transfer.New(c.ServerURL, c.AuthToken)
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
+		timeoutDuration := 30 * time.Second
+		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {
+			timeoutDuration = time.Duration(c.Limits.MaxOperationDuration) * time.Second
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), timeoutDuration)
 		defer cancel()
 		rc, err := client.DownloadFile(ctx, user, filepath.ToSlash(rel))
 		if err != nil {
