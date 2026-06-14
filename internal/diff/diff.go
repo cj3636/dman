@@ -20,18 +20,18 @@ func (c *comparator) Compare(req model.CompareRequest, serverInv []model.Invento
 		serverMap[key(it)] = it
 	}
 	var changes []model.Change
-	// detect adds/modifies (client side)
 	for k, cit := range clientMap {
 		if sit, ok := serverMap[k]; !ok {
-			changes = append(changes, model.Change{User: cit.User, Path: cit.Path, Type: model.ChangeAdd})
+			changes = append(changes, model.Change{User: cit.User, Path: cit.Path, Type: model.ChangeAdd, Size: cit.Size, Hash: cit.Hash})
 		} else if sit.Hash != cit.Hash {
-			changes = append(changes, model.Change{User: cit.User, Path: cit.Path, Type: model.ChangeModify})
+			changes = append(changes, model.Change{User: cit.User, Path: cit.Path, Type: model.ChangeModify, Size: cit.Size, Hash: cit.Hash, ServerSize: sit.Size, ServerHash: sit.Hash})
+		} else {
+			// We might want to pass ChangeSame if includeSame is used... but diff previously didn't. Let's just leave it out to keep behavior.
 		}
 	}
-	// detect deletes (server has file missing locally)
 	for k, sit := range serverMap {
 		if _, ok := clientMap[k]; !ok {
-			changes = append(changes, model.Change{User: sit.User, Path: sit.Path, Type: model.ChangeDelete})
+			changes = append(changes, model.Change{User: sit.User, Path: sit.Path, Type: model.ChangeDelete, ServerSize: sit.Size, ServerHash: sit.Hash})
 		}
 	}
 	return changes

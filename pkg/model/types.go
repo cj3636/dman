@@ -30,7 +30,11 @@ const (
 )
 
 type Change struct {
-	User string     `json:"user"`
-	Path string     `json:"path"`
-	Type ChangeType `json:"type"`
+	User       string     `json:"user"`
+	Path       string     `json:"path"`
+	Type       ChangeType `json:"type"`
+	Size       int64      `json:"size,omitempty"`
+	Hash       string     `json:"hash,omitempty"`
+	ServerSize int64      `json:"server_size,omitempty"`
+	ServerHash string     `json:"server_hash,omitempty"`
 }

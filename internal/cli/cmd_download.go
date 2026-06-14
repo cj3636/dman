@@ -3,14 +3,26 @@ package cli
 import (
 	"context"
 	"fmt"
-	"git.tyss.io/cj3636/dman/internal/fsio"
-	"git.tyss.io/cj3636/dman/internal/transfer"
 	"os"
 	"path/filepath"
 	"time"
 
+	"git.tyss.io/cj3636/dman/internal/fsio"
+	"git.tyss.io/cj3636/dman/internal/plan"
+	"git.tyss.io/cj3636/dman/internal/transfer"
+	"git.tyss.io/cj3636/dman/pkg/model"
 	"github.com/spf13/cobra"
 )
+
+var downloadDryRun bool
+var downloadVerbose bool
+var downloadJSON bool
+
+func init() {
+	downloadCmd.Flags().BoolVar(&downloadDryRun, "dry-run", false, "plan operation without executing")
+	downloadCmd.Flags().BoolVar(&downloadVerbose, "verbose", false, "show detailed plan actions")
+	downloadCmd.Flags().BoolVar(&downloadJSON, "json", false, "output JSON summary")
+}
 
 var downloadCmd = &cobra.Command{
 	Use:   "download <user> <path>",
@@ -28,6 +40,18 @@ var downloadCmd = &cobra.Command{
 			return fmt.Errorf("unknown user: %s", user)
 		}
 		abs := filepath.Join(u.Home, rel)
+
+		p := plan.BuildPlan("download", []model.Change{})
+		p.FilesToUpdate = append(p.FilesToUpdate, model.FileAction{
+			User: user,
+			Path: filepath.ToSlash(rel),
+		})
+
+		if downloadDryRun {
+			plan.PrintPlan(p, downloadJSON, downloadVerbose)
+			return nil
+		}
+
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 			return err
 		}
@@ -42,7 +66,12 @@ var downloadCmd = &cobra.Command{
 		if err := fsio.AtomicWrite(abs, rc); err != nil {
 			return err
 		}
-		fmt.Println("downloaded", user+":"+rel)
+
+		if downloadJSON {
+			fmt.Printf("{\"files\":1}\n")
+		} else {
+			fmt.Println("downloaded", user+":"+rel)
+		}
 		return nil
 	},
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.tyss.io/cj3636/dman/internal/fsio"
+	"git.tyss.io/cj3636/dman/internal/plan"
 	"git.tyss.io/cj3636/dman/internal/scan"
 	"git.tyss.io/cj3636/dman/internal/transfer"
 	"git.tyss.io/cj3636/dman/pkg/model"
@@ -19,11 +20,15 @@ import (
 var installBulk bool
 var installJSON bool
 var installGzip bool
+var installDryRun bool
+var installVerbose bool
 
 func init() {
 	installCmd.Flags().BoolVar(&installBulk, "bulk", false, "use tar bulk install endpoint")
 	installCmd.Flags().BoolVar(&installJSON, "json", false, "output JSON summary")
 	installCmd.Flags().BoolVar(&installGzip, "gzip", false, "request gzip compressed bulk tar")
+	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "plan operation without executing")
+	installCmd.Flags().BoolVar(&installVerbose, "verbose", false, "show detailed plan actions")
 }
 
 var installCmd = &cobra.Command{
@@ -43,6 +48,20 @@ var installCmd = &cobra.Command{
 		client := transfer.New(c.ServerURL, c.AuthToken)
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
+
+		changes, err := client.Compare(ctx, reqBody, false)
+		if err != nil {
+			return err
+		}
+
+		op := "install"
+		p := plan.BuildPlan(op, changes)
+
+		if installDryRun {
+			plan.PrintPlan(p, installJSON, installVerbose)
+			return nil
+		}
+
 		if installBulk {
 			bodyReq := reqBody
 			respBody, err := client.BulkInstall(ctx, bodyReq, func() string {
@@ -73,10 +92,7 @@ var installCmd = &cobra.Command{
 			}
 			return nil
 		}
-		changes, err := client.Compare(ctx, reqBody, false)
-		if err != nil {
-			return err
-		}
+
 		count := 0
 		for _, ch := range changes {
 			if ch.Type == model.ChangeDelete || ch.Type == model.ChangeModify {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"git.tyss.io/cj3636/dman/internal/plan"
 	"git.tyss.io/cj3636/dman/internal/scan"
 	"git.tyss.io/cj3636/dman/internal/transfer"
 	"git.tyss.io/cj3636/dman/pkg/model"
@@ -20,12 +21,16 @@ var publishBulk bool
 var publishPrune bool
 var publishJSON bool
 var publishGzip bool
+var publishDryRun bool
+var publishVerbose bool
 
 func init() {
 	publishCmd.Flags().BoolVar(&publishBulk, "bulk", false, "use tar bulk publish endpoint")
 	publishCmd.Flags().BoolVar(&publishPrune, "prune", false, "delete server files missing locally")
 	publishCmd.Flags().BoolVar(&publishJSON, "json", false, "output JSON summary")
 	publishCmd.Flags().BoolVar(&publishGzip, "gzip", false, "gzip compress bulk tar payload")
+	publishCmd.Flags().BoolVar(&publishDryRun, "dry-run", false, "plan operation without executing")
+	publishCmd.Flags().BoolVar(&publishVerbose, "verbose", false, "show detailed plan actions")
 }
 
 var publishCmd = &cobra.Command{
@@ -43,13 +48,28 @@ var publishCmd = &cobra.Command{
 		}
 		reqBody := model.CompareRequest{Users: c.UserNames(), Inventory: inv}
 		client := transfer.New(c.ServerURL, c.AuthToken)
-		// overall publish timeout
+
 		rootCtx, rootCancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer rootCancel()
+
 		changes, err := client.Compare(rootCtx, reqBody, false)
 		if err != nil {
 			return err
 		}
+
+		op := "publish"
+		if publishPrune {
+			op = "publish+prune"
+		}
+
+		p := plan.BuildPlan(op, changes)
+
+		if publishDryRun {
+			plan.PrintPlan(p, publishJSON, publishVerbose)
+			return nil
+		}
+
+		// execution
 		if publishBulk {
 			resultCh := make(chan struct {
 				count int
@@ -60,7 +80,6 @@ var publishCmd = &cobra.Command{
 			if publishGzip {
 				enc = "gzip"
 			}
-			// build tar in background
 			go func(enc string) {
 				var w io.Writer = pw
 				var gw *gzip.Writer
@@ -98,14 +117,13 @@ var publishCmd = &cobra.Command{
 			}
 			return nil
 		}
-		// non-bulk path: upload individually with per-file timeouts
 		count := 0
 		for _, ch := range changes {
 			if ch.Type == model.ChangeAdd || ch.Type == model.ChangeModify {
 				u := c.Users[ch.User]
 				abs := filepath.Join(u.Home, ch.Path)
 				fi, err := os.Stat(abs)
-				if err != nil || fi.IsDir() { // skip missing/dir
+				if err != nil || fi.IsDir() {
 					continue
 				}
 				f, err := os.Open(abs)
@@ -139,8 +157,6 @@ var publishCmd = &cobra.Command{
 	},
 }
 
-// retained for backward compatibility with potential JSON output consumers (not used now)
-// doPrune logic moved into transfer.Client.Prune
 func legacyPrunePayload(changes []model.Change) []byte {
 	var dels []map[string]string
 	for _, ch := range changes {
