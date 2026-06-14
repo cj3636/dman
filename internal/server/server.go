@@ -47,6 +47,14 @@ func newHandler(cfg *config.Config, store storage.Backend, meta *Meta, logger *l
 		pr.Post("/prune", pruneHandler(store, logger))
 		pr.Put("/upload", uploadHandler(store, logger))
 		pr.Get("/download", downloadHandler(store, logger))
+
+		pr.Get("/backups", listBackupsHandler(store, logger))
+		pr.Get("/backups/{id}", getBackupHandler(store, logger))
+		pr.Get("/backups/{id}/payload", downloadBackupPayloadHandler(store, logger))
+		pr.Post("/backups", createBackupHandler(store, logger))
+		pr.Delete("/backups/{id}", deleteBackupHandler(store, logger))
+		pr.Post("/backups/{id}/restore", restoreBackupHandler(store, logger))
+
 		pr.Get("/status", func(w http.ResponseWriter, r *http.Request) {
 			st, err := buildStatus(store, meta)
 			if err != nil {
@@ -56,6 +64,8 @@ func newHandler(cfg *config.Config, store storage.Backend, meta *Meta, logger *l
 			}
 			_ = json.NewEncoder(w).Encode(st)
 		})
+
+		pr.Post("/verify", verifyHandler(store, meta, logger))
 	})
 	return r
 }

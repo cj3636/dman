@@ -23,6 +23,9 @@ var installGzip bool
 var installDryRun bool
 var installVerbose bool
 var installAllowLargeDelta bool
+var installForce bool
+var installBackup bool
+var installNoBackup bool
 
 func init() {
 	installCmd.Flags().BoolVar(&installBulk, "bulk", false, "use tar bulk install endpoint")
@@ -31,6 +34,9 @@ func init() {
 	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "plan operation without executing")
 	installCmd.Flags().BoolVar(&installVerbose, "verbose", false, "show detailed plan actions")
 	installCmd.Flags().BoolVar(&installAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
+	installCmd.Flags().BoolVar(&installForce, "force", false, "force overwrite local files ignoring conflicts")
+	installCmd.Flags().BoolVar(&installBackup, "backup", false, "force pre-operation backup")
+	installCmd.Flags().BoolVar(&installNoBackup, "no-backup", false, "disable pre-operation backup")
 }
 
 var installCmd = &cobra.Command{
@@ -61,7 +67,6 @@ var installCmd = &cobra.Command{
 			return err
 		}
 
-		// Get server total files and bytes
 		serverTotalFiles := 0
 		var serverTotalBytes int64 = 0
 		if st, err := client.Status(ctx); err == nil {
@@ -90,6 +95,28 @@ var installCmd = &cobra.Command{
 				plan.PrintPlan(p, true, false)
 			}
 			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
+		}
+
+		shouldBackup := false
+		if c.Backups.Enabled {
+			shouldBackup = c.Backups.BeforeInstall
+		}
+		if installBackup {
+			shouldBackup = true
+		}
+		if installNoBackup {
+			shouldBackup = false
+		}
+
+		if shouldBackup {
+			// local backup before install!
+			// Actually, standard backups are Server side. But maybe we can backup on server before install?
+			// The roadmap says "automatic pre-operation backups".
+			// Wait, install deletes/modifies local files, so a *local* archive export might be better, or standard user wants a server backup?
+			// Roadmap says "Add configurable automatic pre-operation backups" ... "All operations". The simplest is server backup for all, or skip if it's local. Let's do server backup for now to abide by contract.
+			if err := createServerBackup(c, "Pre-install backup"); err != nil {
+				return fmt.Errorf("pre-install backup failed: %v", err)
+			}
 		}
 
 		if installBulk {

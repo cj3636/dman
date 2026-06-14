@@ -2,11 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+
 	"git.tyss.io/cj3636/dman/internal/config"
 	"git.tyss.io/cj3636/dman/internal/logx"
 	"github.com/spf13/cobra"
-	"os"
-	"path/filepath"
 )
 
 var (
@@ -52,6 +53,8 @@ func Execute() error {
 	rootCmd.AddCommand(loginCmd)
 	rootCmd.AddCommand(logoutCmd)
 	rootCmd.AddCommand(serveCmd)
+	rootCmd.AddCommand(backupCmd)
+	rootCmd.AddCommand(archiveCmd)
 	// initCmd added via its own init()
 	return rootCmd.Execute()
 }

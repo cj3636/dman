@@ -24,6 +24,8 @@ var publishGzip bool
 var publishDryRun bool
 var publishVerbose bool
 var publishAllowLargeDelta bool
+var publishBackup bool
+var publishNoBackup bool
 
 func init() {
 	publishCmd.Flags().BoolVar(&publishBulk, "bulk", false, "use tar bulk publish endpoint")
@@ -33,6 +35,8 @@ func init() {
 	publishCmd.Flags().BoolVar(&publishDryRun, "dry-run", false, "plan operation without executing")
 	publishCmd.Flags().BoolVar(&publishVerbose, "verbose", false, "show detailed plan actions")
 	publishCmd.Flags().BoolVar(&publishAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
+	publishCmd.Flags().BoolVar(&publishBackup, "backup", false, "force pre-operation backup")
+	publishCmd.Flags().BoolVar(&publishNoBackup, "no-backup", false, "disable pre-operation backup")
 }
 
 var publishCmd = &cobra.Command{
@@ -89,6 +93,27 @@ var publishCmd = &cobra.Command{
 				plan.PrintPlan(p, true, false)
 			}
 			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
+		}
+
+		shouldBackup := false
+		if c.Backups.Enabled {
+			if publishPrune {
+				shouldBackup = c.Backups.BeforePrune || c.Backups.BeforePublish
+			} else {
+				shouldBackup = c.Backups.BeforePublish
+			}
+		}
+		if publishBackup {
+			shouldBackup = true
+		}
+		if publishNoBackup {
+			shouldBackup = false
+		}
+
+		if shouldBackup {
+			if err := createServerBackup(c, "Pre-publish backup"); err != nil {
+				return fmt.Errorf("pre-publish backup failed: %v", err)
+			}
 		}
 
 		// execution

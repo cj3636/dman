@@ -49,17 +49,18 @@ type Maria struct {
 }
 
 type Config struct {
-	AuthToken     string          `yaml:"auth_token" json:"auth_token"`
-	ServerURL     string          `yaml:"server_url" json:"server_url"`
-	StorageDriver string          `yaml:"storage_driver" json:"storage_driver"`
-	GlobalTrack   []string        `yaml:"track" json:"track"`
-	LegacyTrack   []string        `yaml:"include,omitempty" json:"-"`
-	Users         map[string]User `yaml:"users" json:"users"`
-	Redis         Redis           `yaml:"redis" json:"redis"`
-	Maria         Maria           `yaml:"db" json:"db"`
-	Limits        model.Limits    `yaml:"limits" json:"limits"`
-	Safety        model.Safety    `yaml:"safety" json:"safety"`
-	path          string          // loaded from
+	AuthToken     string             `yaml:"auth_token" json:"auth_token"`
+	ServerURL     string             `yaml:"server_url" json:"server_url"`
+	StorageDriver string             `yaml:"storage_driver" json:"storage_driver"`
+	GlobalTrack   []string           `yaml:"track" json:"track"`
+	LegacyTrack   []string           `yaml:"include,omitempty" json:"-"`
+	Users         map[string]User    `yaml:"users" json:"users"`
+	Redis         Redis              `yaml:"redis" json:"redis"`
+	Maria         Maria              `yaml:"db" json:"db"`
+	Limits        model.Limits       `yaml:"limits" json:"limits"`
+	Safety        model.Safety       `yaml:"safety" json:"safety"`
+	Backups       model.BackupConfig `yaml:"backups" json:"backups"`
+	path          string             // loaded from
 }
 
 func (c *Config) UserNames() []string {
