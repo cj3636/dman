@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"git.tyss.io/cj3636/dman/internal/opplan"
 	"git.tyss.io/cj3636/dman/internal/scan"
 	"git.tyss.io/cj3636/dman/internal/transfer"
 	"git.tyss.io/cj3636/dman/pkg/model"
@@ -50,6 +51,7 @@ var publishCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		plan := opplan.FromChanges("publish", changes, localInventorySizes(inv))
 		if publishBulk {
 			resultCh := make(chan struct {
 				count int
@@ -68,7 +70,7 @@ var publishCmd = &cobra.Command{
 					gw = gzip.NewWriter(pw)
 					w = gw
 				}
-				cnt, err := transfer.BuildPublishTar(c, changes, w)
+				cnt, err := transfer.BuildPublishTar(c, publishPlanChanges(plan), w)
 				if gw != nil {
 					gw.Close()
 				}
@@ -87,7 +89,7 @@ var publishCmd = &cobra.Command{
 				return pubErr
 			}
 			if publishPrune {
-				if _, err := client.Prune(rootCtx, changes); err != nil {
+				if _, err := client.Prune(rootCtx, publishPlanChanges(plan)); err != nil {
 					return err
 				}
 			}
@@ -100,8 +102,9 @@ var publishCmd = &cobra.Command{
 		}
 		// non-bulk path: upload individually with per-file timeouts
 		count := 0
-		for _, ch := range changes {
-			if ch.Type == model.ChangeAdd || ch.Type == model.ChangeModify {
+		for _, action := range plan.MutatingActions() {
+			if action.Type == opplan.ActionCreate || action.Type == opplan.ActionUpdate {
+				ch := model.Change{User: action.User, Path: action.Path}
 				u := c.Users[ch.User]
 				abs := filepath.Join(u.Home, ch.Path)
 				fi, err := os.Stat(abs)
@@ -126,7 +129,7 @@ var publishCmd = &cobra.Command{
 			}
 		}
 		if publishPrune {
-			if _, err := client.Prune(rootCtx, changes); err != nil {
+			if _, err := client.Prune(rootCtx, publishPlanChanges(plan)); err != nil {
 				return err
 			}
 		}
@@ -150,4 +153,32 @@ func legacyPrunePayload(changes []model.Change) []byte {
 	}
 	b, _ := json.Marshal(map[string]any{"deletes": dels})
 	return b
+}
+
+func localInventorySizes(inv []model.InventoryItem) map[string]int64 {
+	sizes := make(map[string]int64, len(inv))
+	for _, item := range inv {
+		sizes[item.User+"/"+item.Path] = item.Size
+	}
+	return sizes
+}
+
+func publishPlanChanges(plan *opplan.Plan) []model.Change {
+	actions := plan.MutatingActions()
+	changes := make([]model.Change, 0, len(actions))
+	for _, action := range actions {
+		change := model.Change{User: action.User, Path: action.Path}
+		switch action.Type {
+		case opplan.ActionCreate:
+			change.Type = model.ChangeAdd
+		case opplan.ActionUpdate:
+			change.Type = model.ChangeModify
+		case opplan.ActionDelete:
+			change.Type = model.ChangeDelete
+		default:
+			continue
+		}
+		changes = append(changes, change)
+	}
+	return changes
 }
