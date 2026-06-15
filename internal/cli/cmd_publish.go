@@ -21,12 +21,16 @@ var publishBulk bool
 var publishPrune bool
 var publishJSON bool
 var publishGzip bool
+var publishDryRun bool
+var publishVerbose bool
 
 func init() {
 	publishCmd.Flags().BoolVar(&publishBulk, "bulk", false, "use tar bulk publish endpoint")
 	publishCmd.Flags().BoolVar(&publishPrune, "prune", false, "delete server files missing locally")
 	publishCmd.Flags().BoolVar(&publishJSON, "json", false, "output JSON summary")
 	publishCmd.Flags().BoolVar(&publishGzip, "gzip", false, "gzip compress bulk tar payload")
+	publishCmd.Flags().BoolVar(&publishDryRun, "dry-run", false, "show the publish operation plan without uploading or pruning")
+	publishCmd.Flags().BoolVar(&publishVerbose, "verbose", false, "show per-file publish plan details with --dry-run")
 }
 
 var publishCmd = &cobra.Command{
@@ -52,6 +56,9 @@ var publishCmd = &cobra.Command{
 			return err
 		}
 		plan := opplan.FromChanges("publish", changes, localInventorySizes(inv))
+		if publishDryRun {
+			return opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: publishJSON, Verbose: publishVerbose})
+		}
 		if publishBulk {
 			resultCh := make(chan struct {
 				count int

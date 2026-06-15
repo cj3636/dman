@@ -7,9 +7,20 @@ import (
 	"path/filepath"
 	"time"
 
+	"git.tyss.io/cj3636/dman/internal/opplan"
 	"git.tyss.io/cj3636/dman/internal/transfer"
 	"github.com/spf13/cobra"
 )
+
+var uploadDryRun bool
+var uploadVerbose bool
+var uploadJSON bool
+
+func init() {
+	uploadCmd.Flags().BoolVar(&uploadDryRun, "dry-run", false, "show the upload operation plan without uploading")
+	uploadCmd.Flags().BoolVar(&uploadVerbose, "verbose", false, "show per-file upload plan details with --dry-run")
+	uploadCmd.Flags().BoolVar(&uploadJSON, "json", false, "output JSON dry-run plan")
+}
 
 var uploadCmd = &cobra.Command{
 	Use:   "upload <user> <path>",
@@ -27,6 +38,18 @@ var uploadCmd = &cobra.Command{
 			return fmt.Errorf("unknown user: %s", user)
 		}
 		abs := filepath.Join(u.Home, rel)
+		fi, err := os.Stat(abs)
+		if err != nil {
+			return err
+		}
+		if fi.IsDir() {
+			return fmt.Errorf("cannot upload directory: %s", rel)
+		}
+		plan := opplan.New("upload")
+		plan.Add(opplan.FileAction{User: user, Path: filepath.ToSlash(rel), Type: opplan.ActionUpdate, Bytes: fi.Size()})
+		if uploadDryRun {
+			return opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: uploadJSON, Verbose: uploadVerbose})
+		}
 		f, err := os.Open(abs)
 		if err != nil {
 			return err

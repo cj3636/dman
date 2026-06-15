@@ -3,7 +3,9 @@ package cli
 import (
 	"context"
 	"fmt"
+
 	"git.tyss.io/cj3636/dman/internal/fsio"
+	"git.tyss.io/cj3636/dman/internal/opplan"
 	"git.tyss.io/cj3636/dman/internal/transfer"
 	"os"
 	"path/filepath"
@@ -11,6 +13,16 @@ import (
 
 	"github.com/spf13/cobra"
 )
+
+var downloadDryRun bool
+var downloadVerbose bool
+var downloadJSON bool
+
+func init() {
+	downloadCmd.Flags().BoolVar(&downloadDryRun, "dry-run", false, "show the download operation plan without writing files")
+	downloadCmd.Flags().BoolVar(&downloadVerbose, "verbose", false, "show per-file download plan details with --dry-run")
+	downloadCmd.Flags().BoolVar(&downloadJSON, "json", false, "output JSON dry-run plan")
+}
 
 var downloadCmd = &cobra.Command{
 	Use:   "download <user> <path>",
@@ -28,6 +40,11 @@ var downloadCmd = &cobra.Command{
 			return fmt.Errorf("unknown user: %s", user)
 		}
 		abs := filepath.Join(u.Home, rel)
+		plan := opplan.New("download")
+		plan.Add(opplan.FileAction{User: user, Path: filepath.ToSlash(rel), Type: opplan.ActionUpdate})
+		if downloadDryRun {
+			return opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: downloadJSON, Verbose: downloadVerbose})
+		}
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 			return err
 		}

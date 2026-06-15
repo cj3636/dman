@@ -20,11 +20,15 @@ import (
 var installBulk bool
 var installJSON bool
 var installGzip bool
+var installDryRun bool
+var installVerbose bool
 
 func init() {
 	installCmd.Flags().BoolVar(&installBulk, "bulk", false, "use tar bulk install endpoint")
 	installCmd.Flags().BoolVar(&installJSON, "json", false, "output JSON summary")
 	installCmd.Flags().BoolVar(&installGzip, "gzip", false, "request gzip compressed bulk tar")
+	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "show the install operation plan without writing files")
+	installCmd.Flags().BoolVar(&installVerbose, "verbose", false, "show per-file install plan details with --dry-run")
 }
 
 var installCmd = &cobra.Command{
@@ -44,6 +48,14 @@ var installCmd = &cobra.Command{
 		client := transfer.New(c.ServerURL, c.AuthToken)
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
+		if installDryRun {
+			changes, err := client.Compare(ctx, reqBody, false)
+			if err != nil {
+				return err
+			}
+			plan := opplan.FromChanges("install", changes, nil)
+			return opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: installJSON, Verbose: installVerbose})
+		}
 		if installBulk {
 			bodyReq := reqBody
 			respBody, err := client.BulkInstall(ctx, bodyReq, func() string {
