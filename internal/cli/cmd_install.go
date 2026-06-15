@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.tyss.io/cj3636/dman/internal/fsio"
+	"git.tyss.io/cj3636/dman/internal/opplan"
 	"git.tyss.io/cj3636/dman/internal/scan"
 	"git.tyss.io/cj3636/dman/internal/transfer"
 	"git.tyss.io/cj3636/dman/pkg/model"
@@ -77,9 +78,11 @@ var installCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		plan := opplan.FromChanges("install", changes, nil)
 		count := 0
-		for _, ch := range changes {
-			if ch.Type == model.ChangeDelete || ch.Type == model.ChangeModify {
+		for _, action := range plan.MutatingActions() {
+			if action.Type == opplan.ActionDelete || action.Type == opplan.ActionUpdate {
+				ch := model.Change{User: action.User, Path: action.Path}
 				u := c.Users[ch.User]
 				abs := filepath.Join(u.Home, ch.Path)
 				if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
