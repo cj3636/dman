@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.tyss.io/cj3636/dman/internal/fsio"
+	"git.tyss.io/cj3636/dman/internal/opplan"
 	"git.tyss.io/cj3636/dman/internal/scan"
 	"git.tyss.io/cj3636/dman/internal/transfer"
 	"git.tyss.io/cj3636/dman/pkg/model"
@@ -19,11 +20,17 @@ import (
 var installBulk bool
 var installJSON bool
 var installGzip bool
+var installDryRun bool
+var installVerbose bool
+var installAllowLargeDelta bool
 
 func init() {
 	installCmd.Flags().BoolVar(&installBulk, "bulk", false, "use tar bulk install endpoint")
 	installCmd.Flags().BoolVar(&installJSON, "json", false, "output JSON summary")
 	installCmd.Flags().BoolVar(&installGzip, "gzip", false, "request gzip compressed bulk tar")
+	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "show the install operation plan without writing files")
+	installCmd.Flags().BoolVar(&installVerbose, "verbose", false, "show per-file install plan details with --dry-run")
+	installCmd.Flags().BoolVar(&installAllowLargeDelta, "allow-large-delta", false, "allow install plans that exceed abnormal-delta refusal thresholds")
 }
 
 var installCmd = &cobra.Command{
@@ -43,6 +50,21 @@ var installCmd = &cobra.Command{
 		client := transfer.New(c.ServerURL, c.AuthToken)
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
+		if installDryRun {
+			changes, err := client.Compare(ctx, reqBody, true)
+			if err != nil {
+				return err
+			}
+			plan := opplan.FromChanges("install", changes, nil)
+			safety := opplan.EvaluateSafety(plan, c.DeltaSafety, installAllowLargeDelta)
+			if err := opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: installJSON, Verbose: installVerbose}); err != nil {
+				return err
+			}
+			if safety.Refused {
+				return fmt.Errorf("install plan refused by abnormal-delta safety checks")
+			}
+			return nil
+		}
 		if installBulk {
 			bodyReq := reqBody
 			respBody, err := client.BulkInstall(ctx, bodyReq, func() string {
@@ -73,13 +95,18 @@ var installCmd = &cobra.Command{
 			}
 			return nil
 		}
-		changes, err := client.Compare(ctx, reqBody, false)
+		changes, err := client.Compare(ctx, reqBody, true)
 		if err != nil {
 			return err
 		}
+		plan := opplan.FromChanges("install", changes, nil)
+		if safety := opplan.EvaluateSafety(plan, c.DeltaSafety, installAllowLargeDelta); safety.Refused {
+			return fmt.Errorf("install refused by abnormal-delta safety checks; rerun with --dry-run --verbose or use --allow-large-delta")
+		}
 		count := 0
-		for _, ch := range changes {
-			if ch.Type == model.ChangeDelete || ch.Type == model.ChangeModify {
+		for _, action := range plan.MutatingActions() {
+			if action.Type == opplan.ActionDelete || action.Type == opplan.ActionUpdate {
+				ch := model.Change{User: action.User, Path: action.Path}
 				u := c.Users[ch.User]
 				abs := filepath.Join(u.Home, ch.Path)
 				if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {

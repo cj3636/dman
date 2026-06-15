@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"git.tyss.io/cj3636/dman/internal/opplan"
 	"git.tyss.io/cj3636/dman/pkg/model"
 	"github.com/bmatcuk/doublestar/v4"
 	"gopkg.in/yaml.v3"
@@ -33,6 +34,12 @@ type Redis struct {
 }
 
 // MariaDB configuration (optional when storage_driver not in maria/mariadb/mysql)
+
+// DeltaSafety configures abnormal-delta warnings and refusals for mutating operations.
+// Zero values use conservative built-in defaults; use command overrides such as
+// --allow-large-delta to explicitly proceed past refusal thresholds.
+type DeltaSafety = opplan.SafetyThresholds
+
 type Maria struct {
 	Addr            string `yaml:"addr" json:"addr"` // host:port
 	Socket          string `yaml:"socket" json:"socket"`
@@ -56,6 +63,7 @@ type Config struct {
 	Users         map[string]User `yaml:"users" json:"users"`
 	Redis         Redis           `yaml:"redis" json:"redis"`
 	Maria         Maria           `yaml:"db" json:"db"`
+	DeltaSafety   DeltaSafety     `yaml:"delta_safety" json:"delta_safety"`
 	path          string          // loaded from
 }
 

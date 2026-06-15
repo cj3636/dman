@@ -129,9 +129,21 @@ dman serve --addr :3626
 dman compare --show-same
 ```
 
+**Preview Publish Changes:**
+```bash
+dman publish --dry-run --verbose
+dman publish --dry-run --json
+```
+
 **Publish Changes:**
 ```bash
 dman publish --bulk --gzip
+```
+
+**Preview Install Updates:**
+```bash
+dman install --dry-run --verbose
+dman install --dry-run --json
 ```
 
 **Install Updates:**
@@ -236,14 +248,62 @@ make build
 | `config lint` | Validate configuration and summarize tracking | `dman config lint --config docs/config.yaml` |
 | `serve` | Start server | `dman serve --addr :3626` |
 | `compare` | Compare local vs server | `dman compare --show-same --json` |
-| `publish` | Upload changes | `dman publish --bulk --gzip --prune` |
-| `install` | Download updates | `dman install --bulk --gzip` |
-| `upload` | Upload single file | `dman upload --user alice --path .vimrc` |
-| `download` | Download single file | `dman download --user alice --path .vimrc` |
+| `publish` | Upload changes; supports `--dry-run`, `--verbose`, dry-run `--json`, and `--allow-large-delta` | `dman publish --dry-run --verbose` |
+| `install` | Download updates; supports `--dry-run`, `--verbose`, dry-run `--json`, and `--allow-large-delta` | `dman install --dry-run --json` |
+| `upload` | Upload single file; supports local `--dry-run`, `--verbose`, `--json`, and `--allow-large-delta` | `dman upload --dry-run --verbose alice .vimrc` |
+| `download` | Download single file; supports local `--dry-run`, `--verbose`, `--json`, and `--allow-large-delta` | `dman download --dry-run --json alice .vimrc` |
 | `status` | Server status | `dman status --json` |
 | `login` | Authenticate client | `dman login --token TOKEN` |
 | `logout` | Clear authentication | `dman logout` |
 | `version` | Show version info | `dman version` |
+
+
+### Operation Planning and Dry-run
+
+Mutating client commands now build an internal operation plan before they execute. The same plan is used for dry-run output and for the real publish/install/upload/download execution path so future safety checks can be added without maintaining separate code paths.
+
+Supported planning flags:
+
+| Command | Planning flags | Notes |
+|---------|----------------|-------|
+| `publish` | `--dry-run`, `--verbose`, `--json`, `--allow-large-delta` | Compares local inventory with the server and reports planned creates, updates, deletes from `--prune`, bytes transferred, and resulting size estimates without uploading or pruning. |
+| `install` | `--dry-run`, `--verbose`, `--json`, `--allow-large-delta` | Compares local inventory with the server and reports planned downloads without writing files. |
+| `upload` | `--dry-run`, `--verbose`, `--json`, `--allow-large-delta` | Validates the local file and reports the planned single-file upload without contacting the server. |
+| `download` | `--dry-run`, `--verbose`, `--json`, `--allow-large-delta` | Reports the planned single-file download target without creating directories or writing files. |
+
+Examples:
+
+```bash
+dman publish --dry-run
+dman publish --dry-run --verbose
+dman publish --dry-run --json
+dman install --dry-run --verbose
+dman upload --dry-run --verbose alice .bashrc
+dman download --dry-run --json alice .bashrc
+```
+
+
+### Abnormal-delta Safety
+
+Publish, install, upload, and download plans are evaluated before mutation for suspiciously large changes. Initial synchronization is detected separately so a first publish/install is not treated like a dangerous replacement of existing tracked files. By default dman warns on suspicious plans and refuses extremely suspicious non-interactive plans unless you explicitly pass `--allow-large-delta`.
+
+Configured zero values use built-in safety defaults:
+
+```yaml
+delta_safety:
+  warn_change_percent: 50
+  refuse_change_percent: 95
+  warn_delete_percent: 25
+  refuse_delete_percent: 80
+  warn_bytes_percent: 50
+  refuse_bytes_percent: 95
+  warn_file_size: 104857600
+  refuse_file_size: 1073741824
+  warn_transfer_size: 524288000
+  refuse_transfer_size: 5368709120
+```
+
+If a dry-run shows a refused plan and you intentionally want to proceed, rerun the real command with `--allow-large-delta` after reviewing the verbose plan.
 
 ### Global Flags
 
