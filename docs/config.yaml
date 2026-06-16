@@ -83,3 +83,19 @@ db:
   tls_key: ""
   tls_insecure_skip_verify: false
   tls_server_name: ""
+
+# Client identity (optional)
+client:
+  hostname: auto
+
+# Logical hosts mapping
+hosts:
+  server-fleet:
+    aliases:
+      - server1
+      - server2
+      - server3
+    tags:
+      - linux
+      - server
+      - production

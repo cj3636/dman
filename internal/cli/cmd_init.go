@@ -78,7 +78,7 @@ var initCmd = &cobra.Command{
 			track = splitCommaList(incLine)
 		}
 
-		cfgObj := &config.Config{AuthToken: tok, ServerURL: url, GlobalTrack: track, Users: usersMap}
+		cfgObj := &config.Config{AuthToken: tok, ServerURL: url, GlobalTrack: config.BuildTrackEntryListForInit(track), Users: usersMap}
 		if err := config.Save(cfgObj, path); err != nil {
 			return err
 		}

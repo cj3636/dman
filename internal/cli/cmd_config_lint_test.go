@@ -14,7 +14,7 @@ func TestConfigLintCommand(t *testing.T) {
 		ServerURL:     "http://localhost:3626",
 		StorageDriver: "disk",
 		Users: map[string]config.User{
-			"alice": {Home: "/home/alice/", Track: []string{"docs/", "!docs/config.yaml"}},
+			"alice": {Home: "/home/alice/", Track: config.BuildTrackEntryListForInit([]string{"docs/", "!docs/config.yaml"})},
 			"bob":   {Home: "/home/bob/"},
 		},
 	}

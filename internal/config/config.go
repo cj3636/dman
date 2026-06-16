@@ -2,7 +2,7 @@ package config
 
 import (
 	"errors"
-	"fmt"
+
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,14 +10,14 @@ import (
 	"strings"
 
 	"git.tyss.io/cj3636/dman/pkg/model"
-	"github.com/bmatcuk/doublestar/v4"
+
 	"gopkg.in/yaml.v3"
 )
 
 type User struct {
-	Home        string   `yaml:"home" json:"home"`
-	Track       []string `yaml:"track" json:"track"`
-	LegacyTrack []string `yaml:"include,omitempty" json:"-"`
+	Home        string       `yaml:"home" json:"home"`
+	Track       []TrackEntry `yaml:"track" json:"track"`
+	LegacyTrack []string     `yaml:"include,omitempty" json:"-"`
 }
 
 // Redis configuration (optional when storage_driver != redis)
@@ -49,18 +49,20 @@ type Maria struct {
 }
 
 type Config struct {
-	AuthToken     string             `yaml:"auth_token" json:"auth_token"`
-	ServerURL     string             `yaml:"server_url" json:"server_url"`
-	StorageDriver string             `yaml:"storage_driver" json:"storage_driver"`
-	GlobalTrack   []string           `yaml:"track" json:"track"`
-	LegacyTrack   []string           `yaml:"include,omitempty" json:"-"`
-	Users         map[string]User    `yaml:"users" json:"users"`
-	Redis         Redis              `yaml:"redis" json:"redis"`
-	Maria         Maria              `yaml:"db" json:"db"`
-	Limits        model.Limits       `yaml:"limits" json:"limits"`
-	Safety        model.Safety       `yaml:"safety" json:"safety"`
-	Backups       model.BackupConfig `yaml:"backups" json:"backups"`
-	path          string             // loaded from
+	AuthToken     string                `yaml:"auth_token" json:"auth_token"`
+	ServerURL     string                `yaml:"server_url" json:"server_url"`
+	StorageDriver string                `yaml:"storage_driver" json:"storage_driver"`
+	GlobalTrack   []TrackEntry          `yaml:"track" json:"track"`
+	LegacyTrack   []string              `yaml:"include,omitempty" json:"-"`
+	Client        ClientConfig          `yaml:"client" json:"client"`
+	Hosts         map[string]HostConfig `yaml:"hosts" json:"hosts"`
+	Users         map[string]User       `yaml:"users" json:"users"`
+	Redis         Redis                 `yaml:"redis" json:"redis"`
+	Maria         Maria                 `yaml:"db" json:"db"`
+	Limits        model.Limits          `yaml:"limits" json:"limits"`
+	Safety        model.Safety          `yaml:"safety" json:"safety"`
+	Backups       model.BackupConfig    `yaml:"backups" json:"backups"`
+	path          string                // loaded from
 }
 
 func (c *Config) UserNames() []string {
@@ -73,10 +75,12 @@ func (c *Config) UserNames() []string {
 }
 
 func (c *Config) UsersList() []model.UserSpec {
+	_, _, activeTags := ResolveHost(c.Client, c.Hosts)
 	var out []model.UserSpec
 	for name, u := range c.Users {
 		inc := effectiveTrack(u.Track, c.GlobalTrack)
-		out = append(out, model.UserSpec{Name: name, Home: u.Home, Track: inc})
+		filtered := FilterTrackByTags(inc, activeTags)
+		out = append(out, model.UserSpec{Name: name, Home: u.Home, Track: filtered})
 	}
 	return out
 }
@@ -154,7 +158,7 @@ func (c *Config) Validate() error {
 	// validate tracking patterns (global + per-user effective lists)
 	globalTrack := c.GlobalTrack
 	if len(globalTrack) == 0 {
-		globalTrack = DefaultTrack
+		globalTrack = buildTrackEntryList(DefaultTrack)
 	}
 	if err := validateTrackList(globalTrack, "global track list"); err != nil {
 		return err
@@ -211,12 +215,12 @@ func Save(c *Config, path string) error {
 func (c *Config) migrateLegacyIncludes() {
 	// merge legacy include keys into track lists for backwards compatibility
 	if len(c.LegacyTrack) > 0 {
-		c.GlobalTrack = append(c.GlobalTrack, c.LegacyTrack...)
+		c.GlobalTrack = append(c.GlobalTrack, buildTrackEntryList(c.LegacyTrack)...)
 	}
 	c.LegacyTrack = nil
 	for name, u := range c.Users {
 		if len(u.LegacyTrack) > 0 {
-			u.Track = append(u.Track, u.LegacyTrack...)
+			u.Track = append(u.Track, buildTrackEntryList(u.LegacyTrack)...)
 		}
 		u.LegacyTrack = nil
 		c.Users[name] = u
@@ -229,53 +233,4 @@ func (c *Config) normalizeTracks() {
 		u.Track = normalizeTrackList(u.Track)
 		c.Users[name] = u
 	}
-}
-
-func normalizeTrackList(in []string) []string {
-	seen := map[string]struct{}{}
-	var out []string
-	for _, raw := range in {
-		p := strings.TrimSpace(raw)
-		if p == "" {
-			continue
-		}
-		if _, ok := seen[p]; ok {
-			continue
-		}
-		seen[p] = struct{}{}
-		out = append(out, p)
-	}
-	return out
-}
-
-func effectiveTrack(userTrack, globalTrack []string) []string {
-	if len(userTrack) > 0 {
-		return userTrack
-	}
-	if len(globalTrack) > 0 {
-		return globalTrack
-	}
-	return DefaultTrack
-}
-
-func validateTrackList(list []string, scope string) error {
-	hasInclude := false
-	for _, raw := range list {
-		p := strings.TrimSpace(raw)
-		if p == "" {
-			continue
-		}
-		if strings.HasPrefix(p, "!") {
-			p = strings.TrimPrefix(p, "!")
-		} else {
-			hasInclude = true
-		}
-		if ok := doublestar.ValidatePattern(filepath.ToSlash(p)); !ok {
-			return fmt.Errorf("invalid %s entry %q: failed glob validation", scope, raw)
-		}
-	}
-	if !hasInclude {
-		return fmt.Errorf("%s must contain at least one non-exclusion pattern", scope)
-	}
-	return nil
 }

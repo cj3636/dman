@@ -7,7 +7,7 @@ import (
 )
 
 func TestUsersListGlobalTrackFallback(t *testing.T) {
-	c := &Config{GlobalTrack: []string{"a", "b"}, Users: map[string]User{"u": {Home: "/home/u/"}}}
+	c := &Config{GlobalTrack: buildTrackEntryList([]string{"a", "b"}), Users: map[string]User{"u": {Home: "/home/u/"}}}
 	us := c.UsersList()
 	if len(us) != 1 {
 		t.Fatalf("expected 1 user")
@@ -42,7 +42,7 @@ func TestValidateInjectsDefaultTrack(t *testing.T) {
 
 func TestValidateRejectsAllExclusions(t *testing.T) {
 	c := &Config{ServerURL: "http://localhost:3626", Users: map[string]User{
-		"u": {Home: "/home/u/", Track: []string{"!docs/config.yaml"}},
+		"u": {Home: "/home/u/", Track: buildTrackEntryList([]string{"!docs/config.yaml"})},
 	}}
 	if err := c.Validate(); err == nil {
 		t.Fatalf("expected validation failure for exclusion-only track")
@@ -51,7 +51,7 @@ func TestValidateRejectsAllExclusions(t *testing.T) {
 
 func TestValidateCatchesBadPattern(t *testing.T) {
 	c := &Config{ServerURL: "http://localhost:3626", Users: map[string]User{
-		"u": {Home: "/home/u/", Track: []string{"[oops"}},
+		"u": {Home: "/home/u/", Track: buildTrackEntryList([]string{"[oops"})},
 	}}
 	if err := c.Validate(); err == nil {
 		t.Fatalf("expected validation failure for malformed glob")
@@ -79,10 +79,10 @@ users:
 	if err != nil {
 		t.Fatalf("load failed: %v", err)
 	}
-	if len(cfg.GlobalTrack) != 1 || cfg.GlobalTrack[0] != "docs/" {
+	if len(cfg.GlobalTrack) != 1 || cfg.GlobalTrack[0].Path != "docs/" {
 		t.Fatalf("legacy include not migrated: %#v", cfg.GlobalTrack)
 	}
-	if u := cfg.Users["alice"]; len(u.Track) != 1 || u.Track[0] != ".bashrc" {
+	if u := cfg.Users["alice"]; len(u.Track) != 1 || u.Track[0].Path != ".bashrc" {
 		t.Fatalf("user legacy include not migrated: %#v", u.Track)
 	}
 }
