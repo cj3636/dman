@@ -15,11 +15,13 @@ import (
 var uploadDryRun bool
 var uploadVerbose bool
 var uploadJSON bool
+var uploadAllowLargeDelta bool
 
 func init() {
 	uploadCmd.Flags().BoolVar(&uploadDryRun, "dry-run", false, "show the upload operation plan without uploading")
 	uploadCmd.Flags().BoolVar(&uploadVerbose, "verbose", false, "show per-file upload plan details with --dry-run")
 	uploadCmd.Flags().BoolVar(&uploadJSON, "json", false, "output JSON dry-run plan")
+	uploadCmd.Flags().BoolVar(&uploadAllowLargeDelta, "allow-large-delta", false, "allow upload plans that exceed abnormal-delta refusal thresholds")
 }
 
 var uploadCmd = &cobra.Command{
@@ -47,8 +49,18 @@ var uploadCmd = &cobra.Command{
 		}
 		plan := opplan.New("upload")
 		plan.Add(opplan.FileAction{User: user, Path: filepath.ToSlash(rel), Type: opplan.ActionUpdate, Bytes: fi.Size()})
+		safety := opplan.EvaluateSafety(plan, c.DeltaSafety, uploadAllowLargeDelta)
 		if uploadDryRun {
-			return opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: uploadJSON, Verbose: uploadVerbose})
+			if err := opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: uploadJSON, Verbose: uploadVerbose}); err != nil {
+				return err
+			}
+			if safety.Refused {
+				return fmt.Errorf("upload plan refused by abnormal-delta safety checks")
+			}
+			return nil
+		}
+		if safety.Refused {
+			return fmt.Errorf("upload refused by abnormal-delta safety checks; rerun with --dry-run --verbose or use --allow-large-delta")
 		}
 		f, err := os.Open(abs)
 		if err != nil {

@@ -28,6 +28,19 @@ track:
   - docs/
   - "!docs/config.yaml"
 
+# Abnormal-delta safety thresholds. Zero values may be omitted to use defaults.
+delta_safety:
+  warn_change_percent: 50
+  refuse_change_percent: 95
+  warn_delete_percent: 25
+  refuse_delete_percent: 80
+  warn_bytes_percent: 50
+  refuse_bytes_percent: 95
+  warn_file_size: 104857600       # 100 MiB
+  refuse_file_size: 1073741824    # 1 GiB
+  warn_transfer_size: 524288000   # 500 MiB
+  refuse_transfer_size: 5368709120 # 5 GiB
+
 # Per-user settings; leave track empty to inherit the global list
 users:
   ubuntu:

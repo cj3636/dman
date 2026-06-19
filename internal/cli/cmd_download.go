@@ -17,11 +17,13 @@ import (
 var downloadDryRun bool
 var downloadVerbose bool
 var downloadJSON bool
+var downloadAllowLargeDelta bool
 
 func init() {
 	downloadCmd.Flags().BoolVar(&downloadDryRun, "dry-run", false, "show the download operation plan without writing files")
 	downloadCmd.Flags().BoolVar(&downloadVerbose, "verbose", false, "show per-file download plan details with --dry-run")
 	downloadCmd.Flags().BoolVar(&downloadJSON, "json", false, "output JSON dry-run plan")
+	downloadCmd.Flags().BoolVar(&downloadAllowLargeDelta, "allow-large-delta", false, "allow download plans that exceed abnormal-delta refusal thresholds")
 }
 
 var downloadCmd = &cobra.Command{
@@ -42,8 +44,18 @@ var downloadCmd = &cobra.Command{
 		abs := filepath.Join(u.Home, rel)
 		plan := opplan.New("download")
 		plan.Add(opplan.FileAction{User: user, Path: filepath.ToSlash(rel), Type: opplan.ActionUpdate})
+		safety := opplan.EvaluateSafety(plan, c.DeltaSafety, downloadAllowLargeDelta)
 		if downloadDryRun {
-			return opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: downloadJSON, Verbose: downloadVerbose})
+			if err := opplan.Write(cmd.OutOrStdout(), plan, opplan.OutputOptions{JSON: downloadJSON, Verbose: downloadVerbose}); err != nil {
+				return err
+			}
+			if safety.Refused {
+				return fmt.Errorf("download plan refused by abnormal-delta safety checks")
+			}
+			return nil
+		}
+		if safety.Refused {
+			return fmt.Errorf("download refused by abnormal-delta safety checks; rerun with --dry-run --verbose or use --allow-large-delta")
 		}
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 			return err
