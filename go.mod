@@ -1,6 +1,6 @@
 module git.tyss.io/cj3636/dman
 
-go 1.24
+go 1.24.13
 
 require (
 	github.com/bmatcuk/doublestar/v4 v4.6.1

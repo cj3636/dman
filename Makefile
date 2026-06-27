@@ -1,7 +1,7 @@
 GO ?= go
 
 VERSION ?= dev
-COMMIT  ?= unknown
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS = -X git.tyss.io/cj3636/dman/internal/buildinfo.Version=$(VERSION) -X git.tyss.io/cj3636/dman/internal/buildinfo.Commit=$(COMMIT) -X git.tyss.io/cj3636/dman/internal/buildinfo.BuildTime=$(BUILD_TIME)
 

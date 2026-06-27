@@ -1,33 +1,501 @@
-# Project Roadmap
+# Phase 4 — Credentials and authentication
 
-This roadmap outlines the planned work needed to fully realize the capabilities described in the docs and config examples, along with pragmatic enhancements to strengthen the dotfile manager.
+## Step 13 — Implement pluggable secret storage
 
-## Phase 1: Configuration & Tracking Reliability
-- Harden configuration validation for `track`/exclusion patterns (e.g., `docs/` with `!docs/config.yaml`), including startup linting and user-level overrides.
-- Expand glob compatibility and benchmarking for common shell patterns (e.g., `.oh-my-zsh/plugins/**/*.zsh` and theme files) to guarantee predictable matching across platforms.
-- Provide migration tooling and guidance for legacy `include` configs, ensuring safe upgrades to the current `track` syntax.
+Keep configuration files unencrypted.
 
-## Phase 2: Storage Backends & Data Integrity
-- Implement and productionize Redis connector options (connection pooling, TLS toggles, socket support) for `storage_driver: redis` flows.
-- Complete MariaDB/MySQL integration using the `db` block (TLS options, socket connections, pooled prepared statements) while keeping disk storage stable.
-- Add integration tests and fault-injection cases covering driver selection, fallback, and data durability guarantees.
+Move authentication secrets out of normal YAML configuration by supporting multiple credential sources.
 
-## Phase 3: Sync Engine Robustness
-- Strengthen diff/compare logic for large trees (streamed hashing, concurrency tuning) and ensure atomic publish/install semantics for bulk operations.
-- Support selective publish/install by glob, honoring exclusion rules, with clear user feedback when patterns skip files.
-- Improve conflict detection and recovery (e.g., server-precedence toggles, same-file reporting) to avoid accidental overwrites.
+Implement support for:
 
-## Phase 4: Observability & Operations
-- Enrich structured logging with operation IDs and per-user context; add log sampling for noisy scenarios.
-- Extend metrics/health endpoints with latency breakdowns, storage-driver status, and queue depths; ship simple dashboards for local monitoring.
-- Add audit trail persistence for sensitive events (auth failures, destructive actions) consistent with the existing token model.
+* Environment variable
+* Explicit token file
+* Linux Secret Service when available
+* Windows Credential Manager or DPAPI-backed storage
+* macOS Keychain
+* Encrypted local credential file as a fallback
+* Direct command-line token override for temporary use
 
-## Phase 5: UX, CLI, and Docs
-- Polish CLI UX (progress bars for bulk operations, clearer error strings, and machine-readable JSON schemas for outputs).
-- Provide wizard-style `dman init` prompts that surface the new config blocks (redis/db) and track defaults for quick starts.
-- Keep docs in sync with defaults (including `docs/config.yaml` as a live example), and add troubleshooting guides for pattern matching and storage setup.
+Use a credential reference in configuration instead of embedding the secret.
 
-## Phase 6: Deployment, Release, and QA
-- Expand automated CI to cover race detectors, static analysis, and cross-platform build matrix.
-- Deliver signed release artifacts and container images with non-root defaults and configurable ports.
-- Codify smoke tests for Docker Compose flows and rolling upgrades to prevent regressions during releases.
+Example:
+
+```yaml
+server:
+  url: "https://dman.example.com"
+  credential: "env:DMAN_AUTH_TOKEN"
+```
+
+Also support references such as:
+
+```text
+file:/etc/dman/token
+keyring:dman-production
+```
+
+Environment variables should work naturally in shells, containers, and systemd services without requiring users to source a `.env` file manually.
+
+Document systemd usage through `EnvironmentFile=` and container usage through secrets or environment injection.
+
+Never print secrets in logs, verbose output, status output, or errors.
+
+---
+
+## Step 14 — Implement named clients and scoped tokens
+
+Replace the assumption of one shared anonymous token with named client credentials while preserving backward compatibility.
+
+Add:
+
+* Client ID
+* Token ID
+* Hashed server-side token storage
+* Token creation
+* Token rotation
+* Token revocation
+* Last-used timestamp
+* Optional expiration
+* Audit attribution
+
+Support scopes such as:
+
+* Read
+* Publish
+* Install
+* Delete
+* Backup
+* Restore
+* Migration
+* Admin
+
+Add administrative commands for managing clients and tokens.
+
+Do not allow authentication through URL query parameters.
+
+Continue using the standard Authorization bearer header.
+
+---
+
+# Phase 5 — MariaDB storage
+
+## Step 15 — Define and test the storage backend contract
+
+Before implementing MariaDB, formalize the storage interface and backend conformance tests.
+
+The contract must cover:
+
+* Read
+* Write
+* Atomic replacement
+* Delete
+* List
+* Metadata
+* Hashes
+* Transactions
+* Backups
+* Restore
+* Verification
+* Concurrent access
+* Failure recovery
+
+Create a reusable backend test suite that every storage backend must pass.
+
+Ensure flat-file storage passes the complete suite before adding MariaDB.
+
+Remove or clearly reject any backend option that silently falls back to another backend.
+
+---
+
+## Step 16 — Implement MariaDB primary storage mode
+
+Implement a production-ready MariaDB/MySQL-compatible primary backend.
+
+In primary mode, MariaDB should be the authoritative storage system.
+
+Store:
+
+* File content or chunked file content
+* Paths
+* Users
+* Logical hosts
+* Tags
+* Hashes
+* Revisions
+* Backup metadata
+* Audit events
+* Operation metadata
+
+Requirements:
+
+* Schema migrations
+* Transactions
+* Streaming or chunked handling for large files
+* No low hard-coded upload limits
+* Atomic publish behavior
+* Full verification
+* Backend conformance tests
+* Integration tests against a real MariaDB container
+* Clear startup failure when the database is unavailable
+
+Configuration example:
+
+```yaml
+storage:
+  mode: mariadb-primary
+  mariadb:
+    address: "127.0.0.1:3306"
+    database: "dman"
+    username: "dman"
+    credential: "env:DMAN_DB_PASSWORD"
+```
+
+---
+
+## Step 17 — Implement MariaDB backup storage mode
+
+Implement a hybrid backup mode where flat-file storage remains authoritative and MariaDB stores a redundant backup copy.
+
+Configuration example:
+
+```yaml
+storage:
+  mode: flatfile-with-mariadb-backup
+```
+
+Requirements:
+
+* Flat-file writes complete first or use a clearly documented safe transaction strategy.
+* MariaDB receives a verified redundant copy.
+* Backup synchronization state is tracked.
+* Failed MariaDB replication does not silently report complete success.
+* Operators can see pending, failed, and verified backup records.
+* A retry command resynchronizes missing or failed records.
+* Verification compares flat-file and MariaDB content hashes.
+* Recovery from MariaDB back to flat-file is supported.
+
+Add status output showing whether both copies are synchronized.
+
+---
+
+## Step 18 — Implement storage migration and conversion commands
+
+Add safe commands for converting between storage modes.
+
+Support:
+
+```bash
+dman storage migrate flatfile mariadb-primary
+dman storage migrate mariadb-primary flatfile
+dman storage enable-mariadb-backup
+dman storage disable-mariadb-backup
+dman storage status
+dman storage verify
+```
+
+Every migration must:
+
+* Generate a plan
+* Support dry-run
+* Create a backup by default
+* Copy data without deleting the source
+* Verify every object and hash
+* Switch authority only after complete verification
+* Preserve a rollback path
+* Resume safely after interruption
+* Produce a final migration report
+
+Do not automatically destroy the old backend after migration.
+
+---
+
+## Step 19 — Implement MariaDB-to-flat-file inspection export
+
+Add an export command that writes MariaDB contents into a human-inspectable flat-file structure.
+
+Example:
+
+```bash
+dman storage export-flatfile ./exported-data
+```
+
+The export should include:
+
+* Original directory structure
+* File content
+* JSON or YAML manifests
+* Hashes
+* Users
+* Logical hosts
+* Tags
+* Revisions
+* Backup metadata
+* Audit metadata
+
+Support export of:
+
+* Current state
+* Specific revision
+* Specific backup
+* Specific user
+* Entire database
+
+Add verification that the exported files match database hashes.
+
+The output must be usable for inspection and suitable as an input for flat-file restoration.
+
+---
+
+# Phase 6 — Revisions, conflicts, and rollback
+
+## Step 20 — Implement immutable publish revisions
+
+Make each successful publish create an immutable revision.
+
+A revision should contain:
+
+* Revision ID
+* Parent revision
+* Manifest
+* File hashes
+* Added files
+* Changed files
+* Deleted files
+* Publishing client
+* Timestamp
+* Optional message
+* Storage backend
+
+Add:
+
+```bash
+dman history
+dman history show <revision>
+dman history diff <revision-a> <revision-b>
+```
+
+Current-state reads should resolve through the active revision.
+
+Do not duplicate unchanged file content unnecessarily when the backend can safely deduplicate it.
+
+---
+
+## Step 21 — Implement revision rollback
+
+Add:
+
+```bash
+dman rollback <revision>
+```
+
+Rollback must:
+
+* Generate a plan
+* Support dry-run
+* Create a backup or recovery revision by default
+* Restore atomically
+* Verify all resulting hashes
+* Produce a new revision representing the rollback
+* Never alter or delete historical revisions
+
+Add clear warnings for large rollback deltas.
+
+---
+
+## Step 22 — Implement synchronization conflict detection
+
+Track the last installed or published server revision on each client.
+
+Use the base revision to distinguish:
+
+* Local-only changes
+* Server-only changes
+* Identical changes
+* True conflicts
+* Local deletions
+* Server deletions
+
+For the intended master-server workflow, provide an explicit force mode that completely overwrites local files:
+
+```bash
+dman install --force
+```
+
+The force mode must:
+
+* Clearly report what will be replaced
+* Support dry-run
+* Trigger abnormal-delta checks
+* Respect backup settings
+* Never prompt when explicitly configured for non-interactive deployment
+
+Normal install behavior should detect and report conflicts instead of silently overwriting them.
+
+---
+
+# Phase 7 — Redis cleanup and operational hardening
+
+## Step 23 — Remove Redis as a primary content backend
+
+Remove or deprecate Redis as a primary durable file-content backend unless it is already fully implemented and has a demonstrated requirement.
+
+Do not advertise Redis as production storage.
+
+Preserve compatibility long enough to migrate any existing Redis-backed data.
+
+Provide a migration path from Redis to flat-file or MariaDB if required.
+
+Redis may remain as an optional future component for:
+
+* Distributed locks
+* Short-lived caching
+* Rate limiting
+* Job coordination
+
+The default installation must not require Redis.
+
+---
+
+## Step 24 — Add health, readiness, and storage diagnostics
+
+Implement separate endpoints and CLI diagnostics for:
+
+```text
+/healthz
+/readyz
+```
+
+Health should indicate that the process is alive.
+
+Readiness should verify:
+
+* Configuration loaded
+* Primary storage reachable
+* Required schema current
+* No incomplete blocking migration
+* Backup mode state acceptable
+* Service not shutting down
+* Required filesystem paths writable
+* Required credentials available
+
+Add:
+
+```bash
+dman diagnostics
+```
+
+The diagnostics command should provide useful local and server checks without exposing secrets.
+
+---
+
+## Step 25 — Implement structured audit logging
+
+Add durable structured audit events for all important operations.
+
+Record:
+
+* Client identity
+* Token ID
+* Command or API action
+* Logical host
+* User
+* Paths affected
+* Revision
+* Backup ID
+* Storage backend
+* Start and completion timestamps
+* Success or failure
+* Warning count
+* Error summary
+
+Never log tokens or secret values.
+
+Support JSON output and storage in both flat-file and MariaDB modes.
+
+Add commands for filtering and viewing audit history.
+
+---
+
+# Phase 8 — Final integration and release hardening
+
+## Step 26 — Add complete end-to-end workflow tests
+
+Create automated end-to-end tests for the primary intended workflow:
+
+1. Start a dman server on the master system.
+2. Publish files for `root` and `cjserver`.
+3. Verify server contents.
+4. Install onto several clients with different physical hostnames mapped to the same logical host.
+5. Confirm all clients receive identical files.
+6. Test tag-specific exceptions.
+7. Modify and republish files.
+8. Detect abnormal deltas.
+9. Perform forced install with backup enabled.
+10. Restore a client or server from backup.
+11. Migrate flat-file storage to MariaDB.
+12. Export MariaDB back to inspectable flat files.
+13. Verify all hashes throughout the workflow.
+
+Run tests against both flat-file and MariaDB primary modes.
+
+---
+
+## Step 27 — Final configuration and compatibility cleanup
+
+Review the completed project and simplify configuration.
+
+Requirements:
+
+* Existing basic configurations continue to work.
+* A simple two-user synchronized setup remains easy to understand.
+* Advanced hosts, aliases, tags, backups, limits, and storage options are optional.
+* Deprecated fields produce actionable warnings.
+* Automatic migrations are safe and documented.
+* `dman config lint` validates the final complete schema.
+* Example configurations include:
+
+  * Minimal synchronized setup
+  * Host aliases with shared tags
+  * Flat-file with MariaDB backup
+  * MariaDB primary
+  * systemd credential environment
+  * Automatic backups and forced client installs
+
+Avoid requiring users to configure advanced features they do not use.
+
+---
+
+## Step 28 — Documentation and release validation
+
+Update all documentation to match implemented behavior.
+
+Document:
+
+* Master-server publish and verify workflow
+* Blind synchronized client installation with `--force`
+* Backup defaults and overrides
+* Dry-run and verbose behavior
+* Abnormal-delta protection
+* Host aliases and tags
+* Credential options
+* Flat-file storage
+* MariaDB backup mode
+* MariaDB primary mode
+* Migration and inspection exports
+* Revisions and rollback
+* Recovery procedures
+
+Remove claims about incomplete or scaffolded features.
+
+Run:
+
+* Unit tests
+* Integration tests
+* Race tests
+* End-to-end tests
+* MariaDB tests
+* Migration tests
+* Backup and restore tests
+* Static analysis
+* Vulnerability scanning
+
+Prepare a release only after all documented commands have verified tests.
