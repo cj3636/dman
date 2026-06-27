@@ -491,6 +491,95 @@ Added scoped server authorization for:
 
 Legacy `auth_token` remains compatible and is treated as an all-scope token.
 
+---
+
+# Phase 5 — MariaDB storage
+
+## Step 15 — Define and test the storage backend contract
+
+Added a reusable storage backend contract test suite covering:
+
+* Read
+* Write
+* Observable atomic replacement
+* Delete
+* List
+* Content hash verification
+* Copy-based backup/restore behavior
+* Concurrent writes
+* Failed invalid writes preserving existing data
+
+The suite runs locally against flat-file, redis-mem, and the legacy MariaDB scaffold. It also runs against real MariaDB when `DMAN_TEST_MARIA_*` environment variables are configured.
+
+## Step 16 — Implement MariaDB primary storage mode
+
+Implemented `storage.mode: mariadb-primary`.
+
+MariaDB storage now includes:
+
+* Clear startup failure when MariaDB is unavailable or misconfigured
+* Schema migration tracking
+* InnoDB tables
+* Transactional replacement
+* File content
+* User and path metadata
+* SHA-256 hashes
+* Size metadata
+* Update timestamps
+* Optional password credential references through `db.credential`
+
+The old factory behavior that silently fell back to disk for incomplete MariaDB settings was removed.
+
+## Step 17 — Implement MariaDB backup storage mode
+
+Implemented `storage.mode: flatfile-with-mariadb-backup`.
+
+Flat-file storage remains authoritative. Writes complete against flat-file first, then MariaDB receives the backup copy. MariaDB backup failures are returned as errors instead of being silently ignored.
+
+Status output now reports storage mode and MariaDB backup synchronization state when backup mode is active.
+
+## Step 18 — Implement storage migration and conversion commands
+
+Added:
+
+```bash
+dman storage migrate flatfile mariadb-primary
+dman storage migrate mariadb-primary flatfile
+dman storage enable-mariadb-backup
+dman storage disable-mariadb-backup
+dman storage status
+dman storage verify
+```
+
+Migration commands:
+
+* Generate a dry-run summary with `--dry-run`
+* Copy data without deleting the source
+* Create a pre-migration flat-file export by default
+* Verify hashes before switching `storage.mode`
+* Preserve the old backend as a rollback source
+
+## Step 19 — Implement MariaDB-to-flat-file inspection export
+
+Added:
+
+```bash
+dman storage export-flatfile ./exported-data
+```
+
+The export writes:
+
+* Original user/path directory structure
+* Original file bytes
+* `_dman/manifest.json`
+* User names
+* Paths
+* Sizes
+* SHA-256 hashes
+* Export timestamp
+
+Supports `--user` and `--from` filters for focused inspection exports.
+
 # Phase 4 — Credentials and authentication
 
 ## Step 13 — Implement pluggable secret storage

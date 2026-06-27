@@ -41,6 +41,7 @@ type Maria struct {
 	DB              string `yaml:"db" json:"db"`
 	User            string `yaml:"user" json:"user"`
 	Password        string `yaml:"password" json:"password"`
+	Credential      string `yaml:"credential" json:"credential"`
 	TLS             bool   `yaml:"tls" json:"tls"`
 	TLSCA           string `yaml:"tls_ca" json:"tls_ca"`
 	TLSCert         string `yaml:"tls_cert" json:"tls_cert"`
@@ -64,12 +65,17 @@ type AuthConfig struct {
 	Tokens []AuthToken `yaml:"tokens" json:"tokens"`
 }
 
+type StorageConfig struct {
+	Mode string `yaml:"mode" json:"mode"`
+}
+
 type Config struct {
 	AuthToken     string                `yaml:"auth_token" json:"auth_token"`
 	Credential    string                `yaml:"credential" json:"credential"`
 	Auth          AuthConfig            `yaml:"auth" json:"auth"`
 	ServerURL     string                `yaml:"server_url" json:"server_url"`
 	StorageDriver string                `yaml:"storage_driver" json:"storage_driver"`
+	Storage       StorageConfig         `yaml:"storage" json:"storage"`
 	GlobalTrack   []TrackEntry          `yaml:"track" json:"track"`
 	LegacyTrack   []string              `yaml:"include,omitempty" json:"-"`
 	Client        ClientConfig          `yaml:"client" json:"client"`
@@ -135,10 +141,10 @@ func (c *Config) validateRedis() error {
 
 func (c *Config) validateMaria() error {
 	if c.Maria.DB == "" {
-		return errors.New("maria_db required")
+		return errors.New("db.db required for MariaDB storage")
 	}
 	if c.Maria.User == "" {
-		return errors.New("maria_user required")
+		return errors.New("db.user required for MariaDB storage")
 	}
 	if c.Maria.Socket == "" && c.Maria.Addr == "" {
 		c.Maria.Addr = "127.0.0.1:3306" // sensible default
@@ -156,11 +162,14 @@ func (c *Config) Validate() error {
 	if c.Users == nil || len(c.Users) == 0 {
 		return errors.New("at least one user must be configured")
 	}
+	if c.Storage.Mode != "" {
+		c.StorageDriver = c.Storage.Mode
+	}
 	if c.StorageDriver == "" {
 		c.StorageDriver = "disk"
 	}
 	switch c.StorageDriver {
-	case "disk", "redis", "maria", "mariadb", "mysql", "redis-mem":
+	case "disk", "flatfile", "redis", "maria", "mariadb", "mysql", "mariadb-primary", "flatfile-with-mariadb-backup", "redis-mem":
 	default:
 		return errors.New("unsupported storage_driver: " + c.StorageDriver)
 	}
@@ -169,11 +178,12 @@ func (c *Config) Validate() error {
 			return err
 		}
 	}
-	if c.StorageDriver == "maria" || c.StorageDriver == "mariadb" || c.StorageDriver == "mysql" {
+	if c.StorageDriver == "maria" || c.StorageDriver == "mariadb" || c.StorageDriver == "mysql" || c.StorageDriver == "mariadb-primary" || c.StorageDriver == "flatfile-with-mariadb-backup" {
 		if err := c.validateMaria(); err != nil {
 			return err
 		}
 	}
+	c.Storage.Mode = c.StorageDriver
 
 	// validate tracking patterns (global + per-user effective lists)
 	globalTrack := c.GlobalTrack

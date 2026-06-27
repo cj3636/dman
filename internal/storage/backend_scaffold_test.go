@@ -41,11 +41,18 @@ func TestRedisMemBackend(t *testing.T) {
 	}
 }
 
-func TestMariaBackendScaffold(t *testing.T) {
+func TestMariaBackendRequiresConfiguration(t *testing.T) {
 	cfg := &config.Config{StorageDriver: "mariadb"}
 	b, err := NewBackend(cfg, t.TempDir())
+	if err == nil {
+		t.Fatalf("expected MariaDB configuration error, got backend %#v", b)
+	}
+}
+
+func TestMariaBackendScaffoldDirect(t *testing.T) {
+	b, err := NewMariaScaffoldBackend(t.TempDir())
 	if err != nil {
-		t.Fatalf("new mariadb backend: %v", err)
+		t.Fatalf("new scaffold backend: %v", err)
 	}
 	if err := b.Save("user1", "dir/file.txt", bytes.NewReader([]byte("world"))); err != nil {
 		t.Fatalf("save: %v", err)

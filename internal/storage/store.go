@@ -17,6 +17,8 @@ const MaxPathLen = 4096
 // Not concurrency-optimized; sufficient for small LAN usage.
 type Store struct{ root string }
 
+func (s *Store) BackendName() string { return "flatfile" }
+
 // New ensures the root directory exists and returns a Store.
 func New(root string) (*Store, error) {
 	if root == "" {

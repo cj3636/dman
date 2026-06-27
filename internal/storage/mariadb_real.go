@@ -2,17 +2,24 @@ package storage
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
-	"io/ioutil"
 	"os"
 	"time"
 
 	"git.tyss.io/cj3636/dman/internal/config"
 	"github.com/go-sql-driver/mysql"
+)
+
+const (
+	mariaMaxRetries    = 3
+	mariaSchemaVersion = 1
 )
 
 type mariaRealBackend struct{ db *sql.DB }
@@ -21,7 +28,7 @@ func NewMariaBackend(cfgRoot string) (Backend, error) {
 	return nil, errors.New("use NewMariaRealBackend for configured instance")
 }
 
-const mariaMaxRetries = 3
+func (m *mariaRealBackend) BackendName() string { return "mariadb-primary" }
 
 func (m *mariaRealBackend) retry(ctx context.Context, op string, fn func() error) error {
 	var err error
@@ -38,69 +45,59 @@ func (m *mariaRealBackend) retry(ctx context.Context, op string, fn func() error
 		}
 		backoff *= 2
 	}
-	return err
+	return fmt.Errorf("%s failed after retries: %w", op, err)
 }
 
-// NewMariaRealBackend creates a MariaDB backend using configuration.
 func NewMariaRealBackend(cfg *config.Config) (Backend, error) {
 	m := cfg.Maria
-	var tlsName string
-	if m.TLS {
-		conf := &tls.Config{InsecureSkipVerify: m.TLSInsecureSkip}
-		if m.TLSServerName != "" {
-			conf.ServerName = m.TLSServerName
+	password := m.Password
+	if m.Credential != "" {
+		value, err := config.ResolveCredential(m.Credential)
+		if err != nil {
+			return nil, fmt.Errorf("resolve MariaDB credential: %w", err)
 		}
-		if m.TLSCA != "" {
-			pem, err := os.ReadFile(m.TLSCA)
-			if err != nil {
-				return nil, err
-			}
-			pool := x509.NewCertPool()
-			if !pool.AppendCertsFromPEM(pem) {
-				return nil, errors.New("failed to append maria ca")
-			}
-			conf.RootCAs = pool
-		}
-		if m.TLSCert != "" && m.TLSKey != "" {
-			cert, err := tls.LoadX509KeyPair(m.TLSCert, m.TLSKey)
-			if err != nil {
-				return nil, err
-			}
-			conf.Certificates = []tls.Certificate{cert}
-		}
-		// Register custom name once (idempotent best-effort)
-		tlsName = "dman_custom"
-		_ = mysql.RegisterTLSConfig(tlsName, conf)
+		password = value
 	}
-	params := "parseTime=true&charset=utf8mb4&loc=UTC"
-	if tlsName != "" {
-		params += "&tls=" + tlsName
-	} else if m.TLS {
-		params += "&tls=true"
+
+	tlsName, err := registerMariaTLS(m)
+	if err != nil {
+		return nil, err
 	}
-	cred := m.User
-	if m.Password != "" {
-		cred += ":" + m.Password
-	}
-	addrPart := m.Addr
+
+	netName := "tcp"
+	addr := m.Addr
 	if m.Socket != "" {
-		addrPart = "unix(" + m.Socket + ")"
-	} else {
-		addrPart = "tcp(" + addrPart + ")"
+		netName = "unix"
+		addr = m.Socket
 	}
-	dsn := cred + "@" + addrPart + "/" + m.DB + "?" + params
-	db, err := sql.Open("mysql", dsn)
+	mysqlCfg := mysql.NewConfig()
+	mysqlCfg.User = m.User
+	mysqlCfg.Passwd = password
+	mysqlCfg.Net = netName
+	mysqlCfg.Addr = addr
+	mysqlCfg.DBName = m.DB
+	mysqlCfg.ParseTime = true
+	mysqlCfg.Loc = time.UTC
+	mysqlCfg.Params = map[string]string{"charset": "utf8mb4"}
+	if tlsName != "" {
+		mysqlCfg.TLSConfig = tlsName
+	} else if m.TLS {
+		mysqlCfg.TLSConfig = "true"
+	}
+
+	db, err := sql.Open("mysql", mysqlCfg.FormatDSN())
 	if err != nil {
 		return nil, err
 	}
 	db.SetConnMaxLifetime(30 * time.Minute)
 	db.SetMaxIdleConns(5)
 	db.SetMaxOpenConns(25)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
-		return nil, err
+		return nil, fmt.Errorf("connect MariaDB: %w", err)
 	}
 	b := &mariaRealBackend{db: db}
 	if err := b.ensureSchema(ctx); err != nil {
@@ -110,54 +107,134 @@ func NewMariaRealBackend(cfg *config.Config) (Backend, error) {
 	return b, nil
 }
 
-func (m *mariaRealBackend) ensureSchema(ctx context.Context) error {
-	_, err := m.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS dman_files (
-		user VARCHAR(128) NOT NULL,
-		rel TEXT NOT NULL,
-		data LONGBLOB NOT NULL,
-		PRIMARY KEY(user(64), rel(255))
-	)`)
-	return err
+func registerMariaTLS(m config.Maria) (string, error) {
+	if !m.TLS || (m.TLSCA == "" && m.TLSCert == "" && m.TLSKey == "" && m.TLSServerName == "" && !m.TLSInsecureSkip) {
+		return "", nil
+	}
+	conf := &tls.Config{InsecureSkipVerify: m.TLSInsecureSkip}
+	if m.TLSServerName != "" {
+		conf.ServerName = m.TLSServerName
+	}
+	if m.TLSCA != "" {
+		pem, err := os.ReadFile(m.TLSCA)
+		if err != nil {
+			return "", err
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return "", errors.New("failed to append MariaDB CA")
+		}
+		conf.RootCAs = pool
+	}
+	if m.TLSCert != "" && m.TLSKey != "" {
+		cert, err := tls.LoadX509KeyPair(m.TLSCert, m.TLSKey)
+		if err != nil {
+			return "", err
+		}
+		conf.Certificates = []tls.Certificate{cert}
+	}
+	name := "dman_mariadb_custom"
+	_ = mysql.RegisterTLSConfig(name, conf)
+	return name, nil
 }
 
-func (m *mariaRealBackend) sanitize(user, rel string) (string, string, error) {
+func (m *mariaRealBackend) ensureSchema(ctx context.Context) error {
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS dman_schema_migrations (
+		version INT NOT NULL PRIMARY KEY,
+		applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS dman_files (
+		user_name VARCHAR(128) NOT NULL,
+		rel_hash BINARY(32) NOT NULL,
+		rel_path TEXT NOT NULL,
+		size_bytes BIGINT NOT NULL,
+		sha256 CHAR(64) NOT NULL,
+		data LONGBLOB NOT NULL,
+		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+		PRIMARY KEY (user_name, rel_hash),
+		KEY idx_dman_files_user (user_name)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS dman_audit_events (
+		id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+		event_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		event_type VARCHAR(64) NOT NULL,
+		details JSON NULL
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO dman_schema_migrations (version) VALUES (?)`, mariaSchemaVersion); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (m *mariaRealBackend) sanitize(user, rel string) (string, string, []byte, error) {
 	if user == "" {
-		return "", "", errors.New("empty user")
+		return "", "", nil, errors.New("empty user")
 	}
 	rel, err := sanitizeRelPath(rel)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
-	return user, rel, nil
+	key := sha256.Sum256([]byte(rel))
+	return user, rel, key[:], nil
 }
 
 func (m *mariaRealBackend) Save(user, rel string, r io.Reader) error {
-	u, p, err := m.sanitize(user, rel)
+	u, p, relHash, err := m.sanitize(user, rel)
 	if err != nil {
 		return err
 	}
-	b, err := ioutil.ReadAll(r)
+	data, err := io.ReadAll(r)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	contentHash := sha256.Sum256(data)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return m.retry(ctx, "save", func() error {
-		_, e := m.db.ExecContext(ctx, `REPLACE INTO dman_files (user, rel, data) VALUES (?,?,?)`, u, p, b)
-		return e
+		tx, err := m.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		_, err = tx.ExecContext(ctx, `INSERT INTO dman_files
+			(user_name, rel_hash, rel_path, size_bytes, sha256, data)
+			VALUES (?, ?, ?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE
+				rel_path=VALUES(rel_path),
+				size_bytes=VALUES(size_bytes),
+				sha256=VALUES(sha256),
+				data=VALUES(data),
+				updated_at=CURRENT_TIMESTAMP`,
+			u, relHash, p, len(data), hex.EncodeToString(contentHash[:]), data)
+		if err != nil {
+			return err
+		}
+		return tx.Commit()
 	})
 }
 
 func (m *mariaRealBackend) Open(user, rel string) (*os.File, error) {
-	u, p, err := m.sanitize(user, rel)
+	u, _, relHash, err := m.sanitize(user, rel)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	var data []byte
 	err = m.retry(ctx, "open", func() error {
-		row := m.db.QueryRowContext(ctx, `SELECT data FROM dman_files WHERE user=? AND rel=?`, u, p)
+		row := m.db.QueryRowContext(ctx, `SELECT data FROM dman_files WHERE user_name=? AND rel_hash=?`, u, relHash)
 		return row.Scan(&data)
 	})
 	if err != nil {
@@ -179,19 +256,20 @@ func (m *mariaRealBackend) Open(user, rel string) (*os.File, error) {
 }
 
 func (m *mariaRealBackend) List() ([]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	var out []string
 	err := m.retry(ctx, "list", func() error {
-		rows, e := m.db.QueryContext(ctx, `SELECT user, rel FROM dman_files`)
-		if e != nil {
-			return e
+		rows, err := m.db.QueryContext(ctx, `SELECT user_name, rel_path FROM dman_files ORDER BY user_name, rel_path`)
+		if err != nil {
+			return err
 		}
 		defer rows.Close()
+		out = out[:0]
 		for rows.Next() {
 			var u, r string
-			if er := rows.Scan(&u, &r); er != nil {
-				return er
+			if err := rows.Scan(&u, &r); err != nil {
+				return err
 			}
 			out = append(out, u+"/"+r)
 		}
@@ -201,14 +279,21 @@ func (m *mariaRealBackend) List() ([]string, error) {
 }
 
 func (m *mariaRealBackend) Delete(user, rel string) error {
-	u, p, err := m.sanitize(user, rel)
+	u, _, relHash, err := m.sanitize(user, rel)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return m.retry(ctx, "delete", func() error {
-		_, e := m.db.ExecContext(ctx, `DELETE FROM dman_files WHERE user=? AND rel=?`, u, p)
-		return e
+		tx, err := m.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(ctx, `DELETE FROM dman_files WHERE user_name=? AND rel_hash=?`, u, relHash); err != nil {
+			return err
+		}
+		return tx.Commit()
 	})
 }

@@ -58,6 +58,7 @@ func Execute() error {
 	rootCmd.AddCommand(loginCmd)
 	rootCmd.AddCommand(logoutCmd)
 	rootCmd.AddCommand(tokenCmd)
+	rootCmd.AddCommand(storageCmd)
 	rootCmd.AddCommand(serveCmd)
 	rootCmd.AddCommand(backupCmd)
 	rootCmd.AddCommand(archiveCmd)

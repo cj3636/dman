@@ -2,7 +2,10 @@
 # This file demonstrates nested config sections, glob tracking, and exclusions.
 server_url: http://localhost:3626
 credential: env:DMAN_AUTH_TOKEN
-storage_driver: disk
+storage:
+  mode: flatfile
+# storage_driver is still supported for older configs; prefer storage.mode.
+storage_driver: flatfile
 
 # Server-side named tokens are stored as hashes. Create entries with:
 #   dman --config /etc/dman/dman.yaml token create server1 --scopes read,publish,install
@@ -81,7 +84,8 @@ db:
   socket: ""
   db: dman
   user: dman
-  password: changeme
+  credential: env:DMAN_DB_PASSWORD
+  password: ""
   tls: false
   tls_ca: ""
   tls_cert: ""

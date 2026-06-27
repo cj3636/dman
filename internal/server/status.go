@@ -45,5 +45,18 @@ func buildStatus(store storage.Backend, meta *Meta) (model.StatusResponse, error
 		LastInstall: lastInst,
 		Metrics:     metrics,
 	}
+	if named, ok := store.(storage.NamedBackend); ok {
+		resp.StorageMode = named.BackendName()
+	}
+	if mirrored, ok := store.(interface{ Mirror() storage.Backend }); ok {
+		report, err := storage.VerifyBackends(store, mirrored.Mirror(), nil)
+		if err != nil {
+			resp.BackupSync = "error: " + err.Error()
+		} else if len(report.Missing) == 0 && len(report.Changed) == 0 && len(report.Extra) == 0 {
+			resp.BackupSync = "verified"
+		} else {
+			resp.BackupSync = "out_of_sync"
+		}
+	}
 	return resp, nil
 }

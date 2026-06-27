@@ -101,7 +101,8 @@ dman init
 ```yaml
 server_url: "http://localhost:3626"
 credential: "env:DMAN_AUTH_TOKEN"
-storage_driver: "disk"
+storage:
+  mode: "flatfile"
 auth:
   tokens: []
 users:
@@ -245,6 +246,7 @@ make build
 | `download` | Download single file | `dman download --user alice --path .vimrc` |
 | `status` | Server status | `dman status --json` |
 | `token` | Manage named client tokens | `dman token create server1 --scopes read,publish,install` |
+| `storage` | Manage storage modes and migrations | `dman storage status` |
 | `login` | Store a legacy token in config interactively | `dman login` |
 | `logout` | Clear authentication | `dman logout` |
 | `version` | Show version info | `dman version` |
@@ -272,7 +274,10 @@ auth:
   tokens: []
 
 # Storage configuration
-storage_driver: "disk"  # Options: disk, redis, maria/mariadb/mysql
+storage:
+  mode: "flatfile" # flatfile, mariadb-primary, flatfile-with-mariadb-backup
+# storage_driver remains supported for legacy configs.
+storage_driver: "flatfile"
 
 # Global file patterns (fallback for users without specific user tracks)
 track:
@@ -307,12 +312,13 @@ redis:
   db: 0
   tls: false
 
-# MariaDB configuration (when storage_driver: maria/mariadb/mysql)
+# MariaDB configuration (when storage.mode uses MariaDB)
 db:
   addr: "127.0.0.1:3306"
   db: "dman"
   user: "dman"
-  password: "password"
+  credential: "env:DMAN_DB_PASSWORD"
+  password: ""
   tls: false
 ```
 
@@ -329,6 +335,7 @@ db:
 
 - `DMAN_VERIFY_WRITE=1` - Enable post-write hash verification
 - `DMAN_AUTH_TOKEN` - Bearer token used by `credential: env:DMAN_AUTH_TOKEN` or as a runtime override
+- `DMAN_DB_PASSWORD` - MariaDB password when using `db.credential: env:DMAN_DB_PASSWORD`
 - `DMAN_SERVER_URL` - Override server URL
 
 ### Credentials and Tokens
@@ -368,7 +375,7 @@ Available scopes are `read`, `publish`, `install`, `delete`, `backup`, `restore`
 
 ### Disk Storage (Default)
 - **Use Case:** Single-server deployments, development
-- **Configuration:** `storage_driver: "disk"`
+- **Configuration:** `storage.mode: "flatfile"`
 - **Data Location:** `./data/` directory
 - **Status:** Stable
 
@@ -378,17 +385,38 @@ Available scopes are `read`, `publish`, `install`, `delete`, `backup`, `restore`
 - **Features:** In-memory performance, persistence, clustering
 - **Status:** Experimental - Real Redis backend with chunked storage
 
-### MariaDB/MySQL Storage
-- **Use Case:** Enterprise deployments, complex queries
-- **Configuration:** `storage_driver: "maria"`
-- **Features:** ACID compliance, backups, replication
-- **Status:** Scaffold - Currently delegates to disk storage
+### MariaDB/MySQL Primary Storage
+- **Use Case:** Server deployments that need database-managed durable storage
+- **Configuration:** `storage.mode: "mariadb-primary"`
+- **Features:** InnoDB tables, schema migration tracking, transactional replacement, SHA-256 metadata, and clear startup failure when MariaDB is unavailable
+- **Status:** Implemented; optional integration tests require `DMAN_TEST_MARIA_*` variables
+
+### Flat-file With MariaDB Backup
+- **Use Case:** Keep flat files authoritative while maintaining a verified MariaDB copy
+- **Configuration:** `storage.mode: "flatfile-with-mariadb-backup"`
+- **Behavior:** Writes flat-file storage first, then writes MariaDB. If the MariaDB backup write fails, the operation reports an error instead of silently claiming full success.
+- **Status:** Implemented
 
 ### Redis In-Memory (Testing)
 - **Use Case:** Testing and development
 - **Configuration:** `storage_driver: "redis-mem"`
 - **Features:** No persistence, fast testing
 - **Status:** Scaffold for development
+
+### Storage Commands
+
+```bash
+dman storage status
+dman storage verify
+dman storage migrate flatfile mariadb-primary --dry-run
+dman storage migrate flatfile mariadb-primary
+dman storage migrate mariadb-primary flatfile
+dman storage enable-mariadb-backup
+dman storage disable-mariadb-backup
+dman storage export-flatfile ./exported-data
+```
+
+Migrations copy data without deleting the source, verify hashes before switching `storage.mode`, and create a pre-migration flat-file export under `data/storage-backups/` unless `--no-backup` is supplied. `export-flatfile` writes inspectable files plus `_dman/manifest.json`.
 
 ---
 
