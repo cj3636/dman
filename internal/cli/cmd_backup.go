@@ -26,9 +26,7 @@ var backupListCmd = &cobra.Command{
 		}
 
 		req, _ := http.NewRequest("GET", c.ServerURL+"/backups", nil)
-		if c.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+c.AuthToken)
-		}
+		addAuthHeader(req, c)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -67,9 +65,7 @@ var backupCreateCmd = &cobra.Command{
 
 		body := []byte(`{"description": "Manual backup from CLI"}`)
 		req, _ := http.NewRequest("POST", c.ServerURL+"/backups", bytes.NewReader(body))
-		if c.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+c.AuthToken)
-		}
+		addAuthHeader(req, c)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -107,9 +103,7 @@ var backupDeleteCmd = &cobra.Command{
 		}
 
 		req, _ := http.NewRequest("DELETE", url, nil)
-		if c.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+c.AuthToken)
-		}
+		addAuthHeader(req, c)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -136,9 +130,7 @@ var backupInspectCmd = &cobra.Command{
 		}
 
 		req, _ := http.NewRequest("GET", c.ServerURL+"/backups/"+args[0], nil)
-		if c.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+c.AuthToken)
-		}
+		addAuthHeader(req, c)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -202,9 +194,7 @@ var backupRestoreCmd = &cobra.Command{
 		reqBody := fmt.Sprintf(`{"dry_run": %v, "pre_backup": %v}`, dryRun, !noBackup)
 		req, _ := http.NewRequest("POST", c.ServerURL+"/backups/"+id+"/restore", bytes.NewReader([]byte(reqBody)))
 		req.Header.Set("Content-Type", "application/json")
-		if c.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+c.AuthToken)
-		}
+		addAuthHeader(req, c)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

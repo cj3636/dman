@@ -1,8 +1,13 @@
 # Example production-ready configuration used on Ubuntu
 # This file demonstrates nested config sections, glob tracking, and exclusions.
-auth_token: change-me
 server_url: http://localhost:3626
+credential: env:DMAN_AUTH_TOKEN
 storage_driver: disk
+
+# Server-side named tokens are stored as hashes. Create entries with:
+#   dman --config /etc/dman/dman.yaml token create server1 --scopes read,publish,install
+auth:
+  tokens: []
 
 # Limits configuration (optional)
 limits:

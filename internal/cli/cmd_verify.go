@@ -41,9 +41,7 @@ var verifyCmd = &cobra.Command{
 		b, _ := json.Marshal(reqBody)
 		req, _ := http.NewRequest("POST", c.ServerURL+"/verify", bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
-		if c.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+c.AuthToken)
-		}
+		addAuthHeader(req, c)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

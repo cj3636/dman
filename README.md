@@ -99,9 +99,11 @@ dman init
 
 **Edit Configuration (`dman.yaml`):**
 ```yaml
-auth_token: "your-secure-token-here"
 server_url: "http://localhost:3626"
+credential: "env:DMAN_AUTH_TOKEN"
 storage_driver: "disk"
+auth:
+  tokens: []
 users:
   alice:
     home: "/home/alice/"
@@ -119,6 +121,7 @@ users:
 
 **Start Server:**
 ```bash
+export DMAN_AUTH_TOKEN="your-secure-token-here"
 dman serve --addr :3626
 ```
 
@@ -241,7 +244,8 @@ make build
 | `upload` | Upload single file | `dman upload --user alice --path .vimrc` |
 | `download` | Download single file | `dman download --user alice --path .vimrc` |
 | `status` | Server status | `dman status --json` |
-| `login` | Authenticate client | `dman login --token TOKEN` |
+| `token` | Manage named client tokens | `dman token create server1 --scopes read,publish,install` |
+| `login` | Store a legacy token in config interactively | `dman login` |
 | `logout` | Clear authentication | `dman logout` |
 | `version` | Show version info | `dman version` |
 
@@ -251,6 +255,7 @@ make build
 |------|-------------|---------|
 | `--config` | Configuration file path | `./dman.yaml` or `~/dman.yaml` |
 | `--log-level` | Log level (info/debug) | `info` |
+| `--token` | Temporary bearer token override | unset |
 | `--verbose` | Enable verbose logging | `false` |
 
 ---
@@ -261,8 +266,10 @@ make build
 
 ```yaml
 # Authentication
-auth_token: "your-secure-token"
 server_url: "http://localhost:3626"
+credential: "env:DMAN_AUTH_TOKEN"
+auth:
+  tokens: []
 
 # Storage configuration
 storage_driver: "disk"  # Options: disk, redis, maria/mariadb/mysql
@@ -321,8 +328,39 @@ db:
 ### Environment Variables
 
 - `DMAN_VERIFY_WRITE=1` - Enable post-write hash verification
-- `DMAN_AUTH_TOKEN` - Override configuration auth token
+- `DMAN_AUTH_TOKEN` - Bearer token used by `credential: env:DMAN_AUTH_TOKEN` or as a runtime override
 - `DMAN_SERVER_URL` - Override server URL
+
+### Credentials and Tokens
+
+Keep production secrets out of YAML. Use `credential` to point at a runtime source:
+
+```yaml
+server_url: "https://dman.example.com"
+credential: "env:DMAN_AUTH_TOKEN"
+```
+
+Supported credential references:
+
+| Reference | Description |
+|-----------|-------------|
+| `$DMAN_AUTH_TOKEN` or `env:DMAN_AUTH_TOKEN` | Read from an environment variable |
+| `file:/etc/dman/token` | Read a token from a local file |
+| `keyring:dman-production` | Read from the desktop/libsecret keyring via `secret-tool` |
+| `ssh-keyring:dman-production` | Alias for keyring lookup on Linux desktops |
+| `gpg-agent:dman-production` | Read cached secret material through `gpg-connect-agent` |
+| `literal:token` or legacy `auth_token` | Development/testing only |
+
+For named clients, store only token hashes in the server config:
+
+```bash
+dman --config /etc/dman/dman.yaml token create server1 --scopes read,publish,install
+dman --config /etc/dman/dman.yaml token list
+dman --config /etc/dman/dman.yaml token revoke tok-20260627120000
+dman --config /etc/dman/dman.yaml token rotate tok-20260627120000
+```
+
+Available scopes are `read`, `publish`, `install`, `delete`, `backup`, `restore`, `migration`, and `admin`. Existing `auth_token` configurations remain compatible and are treated as all-scope legacy tokens.
 
 ---
 
@@ -432,11 +470,19 @@ services:
       - ./dman.yaml:/app/dman.yaml:ro
     environment:
       - DMAN_VERIFY_WRITE=1
+    secrets:
+      - dman_auth_token
     restart: unless-stopped
 
 volumes:
   dman_data:
+
+secrets:
+  dman_auth_token:
+    file: ./secrets/dman_auth_token
 ```
+
+For Docker secrets, set `credential: file:/run/secrets/dman_auth_token` in `dman.yaml`. For systemd, see [docs/dman.service](docs/dman.service) and place `DMAN_AUTH_TOKEN=...` in `/etc/dman/dman.env` with `0600` permissions.
 
 ---
 
@@ -548,6 +594,8 @@ Please report security vulnerabilities to [security@tyss.io](mailto:security@tys
 ### Security Features
 
 - Bearer token authentication
+- Credential references for environment, file, keyring, and gpg-agent sources
+- Named client tokens stored as SHA-256 hashes with scopes, expiration, rotation, and revocation
 - Path traversal protection
 - Input validation and sanitization
 - Non-root container execution

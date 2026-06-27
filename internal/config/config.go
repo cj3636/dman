@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"git.tyss.io/cj3636/dman/pkg/model"
 
@@ -48,8 +49,25 @@ type Maria struct {
 	TLSServerName   string `yaml:"tls_server_name" json:"tls_server_name"`
 }
 
+type AuthToken struct {
+	ClientID  string   `yaml:"client_id" json:"client_id"`
+	TokenID   string   `yaml:"token_id" json:"token_id"`
+	Hash      string   `yaml:"hash" json:"hash"`
+	Scopes    []string `yaml:"scopes" json:"scopes"`
+	CreatedAt string   `yaml:"created_at,omitempty" json:"created_at,omitempty"`
+	ExpiresAt string   `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
+	LastUsed  string   `yaml:"last_used,omitempty" json:"last_used,omitempty"`
+	Revoked   bool     `yaml:"revoked,omitempty" json:"revoked,omitempty"`
+}
+
+type AuthConfig struct {
+	Tokens []AuthToken `yaml:"tokens" json:"tokens"`
+}
+
 type Config struct {
 	AuthToken     string                `yaml:"auth_token" json:"auth_token"`
+	Credential    string                `yaml:"credential" json:"credential"`
+	Auth          AuthConfig            `yaml:"auth" json:"auth"`
 	ServerURL     string                `yaml:"server_url" json:"server_url"`
 	StorageDriver string                `yaml:"storage_driver" json:"storage_driver"`
 	GlobalTrack   []TrackEntry          `yaml:"track" json:"track"`
@@ -62,7 +80,9 @@ type Config struct {
 	Limits        model.Limits          `yaml:"limits" json:"limits"`
 	Safety        model.Safety          `yaml:"safety" json:"safety"`
 	Backups       model.BackupConfig    `yaml:"backups" json:"backups"`
-	path          string                // loaded from
+	authMu        sync.Mutex
+	runtimeToken  string
+	path          string // loaded from
 }
 
 func (c *Config) UserNames() []string {

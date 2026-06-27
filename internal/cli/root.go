@@ -11,9 +11,10 @@ import (
 )
 
 var (
-	cfgPath  string
-	cfg      *config.Config
-	logLevel string
+	cfgPath           string
+	cfg               *config.Config
+	logLevel          string
+	authTokenOverride string
 )
 
 var rootCmd = &cobra.Command{
@@ -35,6 +36,9 @@ var rootCmd = &cobra.Command{
 		if err := loaded.Validate(); err != nil {
 			return err
 		}
+		if err := loaded.ResolveAuthToken(authTokenOverride); err != nil {
+			return err
+		}
 		cfg = loaded
 		return nil
 	},
@@ -43,6 +47,7 @@ var rootCmd = &cobra.Command{
 func Execute() error {
 	rootCmd.PersistentFlags().StringVar(&cfgPath, "config", defaultConfigPath(), "path to config file (dman.yaml)")
 	rootCmd.PersistentFlags().StringVar(&logLevel, "log-level", "info", "log level (info|debug)")
+	rootCmd.PersistentFlags().StringVar(&authTokenOverride, "token", "", "temporary bearer token override")
 	// register subcommands
 	rootCmd.AddCommand(statusCmd)
 	rootCmd.AddCommand(compareCmd)
@@ -52,6 +57,7 @@ func Execute() error {
 	rootCmd.AddCommand(downloadCmd)
 	rootCmd.AddCommand(loginCmd)
 	rootCmd.AddCommand(logoutCmd)
+	rootCmd.AddCommand(tokenCmd)
 	rootCmd.AddCommand(serveCmd)
 	rootCmd.AddCommand(backupCmd)
 	rootCmd.AddCommand(archiveCmd)

@@ -8,12 +8,16 @@ import (
 	"git.tyss.io/cj3636/dman/internal/config"
 )
 
+func addAuthHeader(req *http.Request, c *config.Config) {
+	if tok := c.AuthTokenValue(); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+}
+
 func createServerBackup(c *config.Config, desc string) error {
 	body := []byte(fmt.Sprintf(`{"description": "%s"}`, desc))
 	req, _ := http.NewRequest("POST", c.ServerURL+"/backups", bytes.NewReader(body))
-	if c.AuthToken != "" {
-		req.Header.Set("Authorization", "Bearer "+c.AuthToken)
-	}
+	addAuthHeader(req, c)
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

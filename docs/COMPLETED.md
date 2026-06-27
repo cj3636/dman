@@ -430,3 +430,139 @@ dman config explain
 ```
 
 The output should make advanced configuration understandable without making it mandatory.
+
+---
+
+# Phase 4 — Credentials and authentication
+
+## Step 13 — Implement pluggable secret storage
+
+Implemented runtime credential references so production YAML can avoid embedded bearer tokens while preserving backward compatibility.
+
+Supported references:
+
+* `env:NAME`
+* `$NAME`
+* `file:/path/to/token`
+* `keyring:name`
+* `ssh-keyring:name`
+* `gpg-agent:name`
+* `literal:value` for development and testing
+
+Added a global `--token` override for temporary use and wired CLI commands through runtime token resolution.
+
+Added `docs/dman.service` showing systemd usage with `EnvironmentFile=`.
+
+Updated README and `docs/config.yaml` to prefer `credential: env:DMAN_AUTH_TOKEN`.
+
+## Step 14 — Implement named clients and scoped tokens
+
+Implemented hashed server-side token entries under `auth.tokens`.
+
+Added token metadata:
+
+* Client ID
+* Token ID
+* SHA-256 token hash
+* Scopes
+* Creation timestamp
+* Last-used timestamp
+* Optional expiration
+* Revocation flag
+
+Added local administrative commands:
+
+```bash
+dman token create <client-id>
+dman token list
+dman token revoke <token-id>
+dman token rotate <token-id>
+```
+
+Added scoped server authorization for:
+
+* Read
+* Publish
+* Install
+* Delete
+* Backup
+* Restore
+* Admin wildcard behavior
+
+Legacy `auth_token` remains compatible and is treated as an all-scope token.
+
+# Phase 4 — Credentials and authentication
+
+## Step 13 — Implement pluggable secret storage
+
+Keep configuration files unencrypted.
+
+Move authentication secrets out of normal YAML configuration by supporting multiple credential sources.
+
+Implement support for:
+
+* Environment variable
+* Direct command-line token override for temporary use
+* GPG Agent
+* SSH Keyring
+
+Use a credential reference in configuration instead of embedding the secret.
+Allow embedded secrets only for development and testing, with clear warnings. (build with version dev, not production)
+
+Example:
+
+```yaml
+server:
+  url: "https://dman.example.com"
+  credential: "$DMAN_AUTH_TOKEN"
+```
+
+Also support references such as:
+
+```text
+file:/etc/dman/token
+keyring:dman-production
+```
+
+Environment variables should work naturally in shells, containers, and systemd services without requiring users to source a `.env` file manually.
+
+Document systemd usage through `EnvironmentFile=` and container usage through secrets or environment injection.
+Implement a full example service file in docs/ and reference it in the readme.
+Never print secrets in logs, verbose output, status output, or errors.
+
+---
+
+## Step 14 — Implement named clients and scoped tokens
+
+Replace the assumption of one shared anonymous token with named client credentials while preserving backward compatibility.
+
+Add:
+
+* Client ID
+* Token ID
+* Hashed server-side token storage
+* Token creation
+* Token rotation
+* Token revocation
+* Last-used timestamp
+* Optional expiration
+* Audit attribution
+
+Support scopes such as:
+
+* Read
+* Publish
+* Install
+* Delete
+* Backup
+* Restore
+* Migration
+* Admin
+
+Add administrative commands for managing clients and tokens.
+
+Do not allow authentication through URL query parameters.
+
+Continue using the standard Authorization bearer header.
+
+---

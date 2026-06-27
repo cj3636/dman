@@ -1,0 +1,23 @@
+[Unit]
+Description=dman dotfile synchronization server
+Documentation=https://git.tyss.io/cj3636/dman
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dman
+Group=dman
+WorkingDirectory=/var/lib/dman
+EnvironmentFile=-/etc/dman/dman.env
+ExecStart=/usr/local/bin/dman --config /etc/dman/dman.yaml serve --addr :3626
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/dman
+
+[Install]
+WantedBy=multi-user.target

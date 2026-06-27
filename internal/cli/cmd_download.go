@@ -72,7 +72,7 @@ var downloadCmd = &cobra.Command{
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 			return err
 		}
-		client := transfer.New(c.ServerURL, c.AuthToken)
+		client := transfer.New(c.ServerURL, c.AuthTokenValue())
 
 		timeoutDuration := 30 * time.Second
 		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {

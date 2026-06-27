@@ -53,7 +53,7 @@ var publishCmd = &cobra.Command{
 			return err
 		}
 		reqBody := model.CompareRequest{Users: c.UserNames(), Inventory: inv}
-		client := transfer.New(c.ServerURL, c.AuthToken)
+		client := transfer.New(c.ServerURL, c.AuthTokenValue())
 
 		timeoutDuration := 90 * time.Second
 		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {

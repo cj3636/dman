@@ -15,6 +15,11 @@ import (
 )
 
 func New(addr string, cfg *config.Config, logger *logx.Logger) (*http.Server, error) {
+	if cfg.Credential != "" && !cfg.HasRuntimeAuthToken() {
+		if err := cfg.ResolveAuthToken(""); err != nil {
+			return nil, err
+		}
+	}
 	store, err := storage.NewBackend(cfg, "data")
 	if err != nil {
 		return nil, err
@@ -39,23 +44,29 @@ func newHandler(cfg *config.Config, store storage.Backend, meta *Meta, logger *l
 		resp := map[string]any{"ok": true, "version": buildinfo.Version, "build_time": buildinfo.BuildTime, "commit": buildinfo.Commit, "server_time": time.Now().UTC().Format(time.RFC3339)}
 		_ = json.NewEncoder(w).Encode(resp)
 	})
+	readAuth := auth.Scoped(cfg, "read")
+	publishAuth := auth.Scoped(cfg, "publish")
+	installAuth := auth.Scoped(cfg, "install")
+	deleteAuth := auth.Scoped(cfg, "delete")
+	backupAuth := auth.Scoped(cfg, "backup")
+	restoreAuth := auth.Scoped(cfg, "restore")
+
 	r.Group(func(pr chi.Router) {
-		pr.Use(auth.Bearer(cfg.AuthToken))
-		pr.Post("/compare", compareHandler(store, cmp, cfg, logger))
-		pr.Post("/publish", publishHandler(store, meta, logger))
-		pr.Post("/install", installHandler(store, cmp, cfg, meta, logger))
-		pr.Post("/prune", pruneHandler(store, logger))
-		pr.Put("/upload", uploadHandler(store, logger))
-		pr.Get("/download", downloadHandler(store, logger))
+		pr.With(readAuth).Post("/compare", compareHandler(store, cmp, cfg, logger))
+		pr.With(publishAuth).Post("/publish", publishHandler(store, meta, logger))
+		pr.With(installAuth).Post("/install", installHandler(store, cmp, cfg, meta, logger))
+		pr.With(deleteAuth).Post("/prune", pruneHandler(store, logger))
+		pr.With(publishAuth).Put("/upload", uploadHandler(store, logger))
+		pr.With(readAuth).Get("/download", downloadHandler(store, logger))
 
-		pr.Get("/backups", listBackupsHandler(store, logger))
-		pr.Get("/backups/{id}", getBackupHandler(store, logger))
-		pr.Get("/backups/{id}/payload", downloadBackupPayloadHandler(store, logger))
-		pr.Post("/backups", createBackupHandler(store, logger))
-		pr.Delete("/backups/{id}", deleteBackupHandler(store, logger))
-		pr.Post("/backups/{id}/restore", restoreBackupHandler(store, logger))
+		pr.With(backupAuth).Get("/backups", listBackupsHandler(store, logger))
+		pr.With(backupAuth).Get("/backups/{id}", getBackupHandler(store, logger))
+		pr.With(backupAuth).Get("/backups/{id}/payload", downloadBackupPayloadHandler(store, logger))
+		pr.With(backupAuth).Post("/backups", createBackupHandler(store, logger))
+		pr.With(deleteAuth).Delete("/backups/{id}", deleteBackupHandler(store, logger))
+		pr.With(restoreAuth).Post("/backups/{id}/restore", restoreBackupHandler(store, logger))
 
-		pr.Get("/status", func(w http.ResponseWriter, r *http.Request) {
+		pr.With(readAuth).Get("/status", func(w http.ResponseWriter, r *http.Request) {
 			st, err := buildStatus(store, meta)
 			if err != nil {
 				logger.Error("status error", "err", err)
@@ -65,7 +76,7 @@ func newHandler(cfg *config.Config, store storage.Backend, meta *Meta, logger *l
 			_ = json.NewEncoder(w).Encode(st)
 		})
 
-		pr.Post("/verify", verifyHandler(store, meta, logger))
+		pr.With(readAuth).Post("/verify", verifyHandler(store, meta, logger))
 	})
 	return r
 }

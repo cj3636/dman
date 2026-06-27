@@ -80,7 +80,7 @@ var uploadCmd = &cobra.Command{
 			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
 		}
 
-		client := transfer.New(c.ServerURL, c.AuthToken)
+		client := transfer.New(c.ServerURL, c.AuthTokenValue())
 
 		timeoutDuration := 30 * time.Second
 		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {

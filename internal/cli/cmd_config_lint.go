@@ -21,6 +21,15 @@ var configLintCmd = &cobra.Command{
 		}
 
 		fmt.Fprintf(cmd.OutOrStdout(), "configuration OK (storage_driver=%s)\n", cfg.StorageDriver)
+		if cfg.AuthToken != "" {
+			fmt.Fprintln(cmd.OutOrStdout(), "warning: auth_token embeds a secret in YAML; prefer credential or auth.tokens for production")
+		}
+		if cfg.Credential != "" {
+			fmt.Fprintln(cmd.OutOrStdout(), "credential: configured")
+		}
+		if len(cfg.Auth.Tokens) > 0 {
+			fmt.Fprintf(cmd.OutOrStdout(), "auth tokens: %d configured\n", len(cfg.Auth.Tokens))
+		}
 
 		users := cfg.UsersList()
 		sort.Slice(users, func(i, j int) bool { return users[i].Name < users[j].Name })
