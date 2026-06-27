@@ -4,8 +4,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 )
 
@@ -30,18 +28,9 @@ func (r *redisMemBackend) sanitize(user, rel string) (string, error) {
 	if user == "" {
 		return "", errors.New("empty user")
 	}
-	rel = filepath.ToSlash(strings.TrimPrefix(rel, "./"))
-	if rel == "" {
-		return "", errors.New("empty path")
-	}
-	if len(rel) > MaxPathLen {
-		return "", errors.New("path too long")
-	}
-	if strings.HasPrefix(rel, "/") {
-		return "", errors.New("absolute path disallowed")
-	}
-	if strings.Contains(rel, "..") {
-		return "", errors.New("path traversal disallowed")
+	rel, err := sanitizeRelPath(rel)
+	if err != nil {
+		return "", err
 	}
 	return user + "/" + rel, nil
 }

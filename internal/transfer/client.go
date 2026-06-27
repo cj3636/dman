@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 
 	"git.tyss.io/cj3636/dman/pkg/model"
 )
@@ -103,7 +104,10 @@ func (c *httpClient) BulkInstall(ctx context.Context, req model.CompareRequest, 
 }
 
 func (c *httpClient) UploadFile(ctx context.Context, user, rel string, r io.Reader) error {
-	hreq, _ := http.NewRequestWithContext(ctx, http.MethodPut, fmt.Sprintf("%s/upload?user=%s&path=%s", c.baseURL, user, rel), r)
+	hreq, _ := http.NewRequestWithContext(ctx, http.MethodPut, c.withQuery("/upload", map[string]string{
+		"user": user,
+		"path": rel,
+	}), r)
 	c.addAuth(hreq)
 	resp, err := c.h.Do(hreq)
 	if err != nil {
@@ -117,7 +121,10 @@ func (c *httpClient) UploadFile(ctx context.Context, user, rel string, r io.Read
 }
 
 func (c *httpClient) DownloadFile(ctx context.Context, user, rel string) (io.ReadCloser, error) {
-	hreq, _ := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/download?user=%s&path=%s", c.baseURL, user, rel), nil)
+	hreq, _ := http.NewRequestWithContext(ctx, http.MethodGet, c.withQuery("/download", map[string]string{
+		"user": user,
+		"path": rel,
+	}), nil)
 	c.addAuth(hreq)
 	resp, err := c.h.Do(hreq)
 	if err != nil {
@@ -128,6 +135,19 @@ func (c *httpClient) DownloadFile(ctx context.Context, user, rel string) (io.Rea
 		return nil, fmt.Errorf("download failed: %d", resp.StatusCode)
 	}
 	return resp.Body, nil
+}
+
+func (c *httpClient) withQuery(path string, params map[string]string) string {
+	u, err := url.Parse(c.baseURL + path)
+	if err != nil {
+		return c.baseURL + path
+	}
+	q := u.Query()
+	for k, v := range params {
+		q.Set(k, v)
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func (c *httpClient) Status(ctx context.Context) (*model.StatusResponse, error) {

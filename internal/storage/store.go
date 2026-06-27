@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -31,21 +30,7 @@ func New(root string) (*Store, error) {
 
 // sanitize validates and normalizes a relative path (forward slashes, rejects traversal/absolute).
 func (s *Store) sanitize(rel string) (string, error) {
-	rel = filepath.ToSlash(rel)
-	rel = strings.TrimPrefix(rel, "./")
-	if rel == "" {
-		return "", errors.New("empty path")
-	}
-	if len(rel) > MaxPathLen {
-		return "", errors.New("path too long")
-	}
-	if strings.HasPrefix(rel, "/") {
-		return "", errors.New("absolute path disallowed")
-	}
-	if strings.Contains(rel, "..") {
-		return "", errors.New("path traversal disallowed")
-	}
-	return rel, nil
+	return sanitizeRelPath(rel)
 }
 
 // Save writes content for a given user & relative path atomically (simple overwrite behavior).

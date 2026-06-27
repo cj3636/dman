@@ -3,10 +3,14 @@ package server
 import (
 	"archive/tar"
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"git.tyss.io/cj3636/dman/internal/config"
 	"git.tyss.io/cj3636/dman/internal/logx"
 	"git.tyss.io/cj3636/dman/internal/storage"
+	"git.tyss.io/cj3636/dman/internal/transfer"
 	"git.tyss.io/cj3636/dman/pkg/model"
 	"io"
 	"net/http"
@@ -73,6 +77,49 @@ func TestPublishAndInstallEndpoints(t *testing.T) {
 	instResp.Body.Close()
 	if entries != 1 {
 		t.Fatalf("expected 1 entry got %d", entries)
+	}
+}
+
+func TestUploadComparePreservesSpecialPathCharacters(t *testing.T) {
+	cfg := &config.Config{AuthToken: "tok", Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
+	store, _ := storage.New(t.TempDir())
+	meta, _ := loadMeta(t.TempDir())
+	logger := logx.New()
+	h := newHandler(cfg, store, meta, logger)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	path := ".oh-my-zsh/themes/wezm+.zsh-theme"
+	data := []byte("theme contents")
+	client := transfer.New(ts.URL, "tok")
+	if err := client.UploadFile(context.Background(), "u", path, bytes.NewReader(data)); err != nil {
+		t.Fatalf("upload failed: %v", err)
+	}
+
+	files, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0] != "u/"+path {
+		t.Fatalf("stored files = %#v, want %#v", files, []string{"u/" + path})
+	}
+
+	sum := sha256.Sum256(data)
+	req := model.CompareRequest{
+		Users: []string{"u"},
+		Inventory: []model.InventoryItem{{
+			User: "u",
+			Path: path,
+			Size: int64(len(data)),
+			Hash: hex.EncodeToString(sum[:]),
+		}},
+	}
+	changes, err := client.Compare(context.Background(), req, false)
+	if err != nil {
+		t.Fatalf("compare failed: %v", err)
+	}
+	if len(changes) != 0 {
+		t.Fatalf("changes = %#v, want none", changes)
 	}
 }
 
