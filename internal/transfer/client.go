@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"git.tyss.io/cj3636/dman/pkg/model"
 )
@@ -57,7 +58,7 @@ func (c *httpClient) Compare(ctx context.Context, req model.CompareRequest, incl
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("compare failed: %d", resp.StatusCode)
+		return nil, responseError("compare", resp)
 	}
 	var changes []model.Change
 	if err := json.NewDecoder(resp.Body).Decode(&changes); err != nil {
@@ -79,7 +80,7 @@ func (c *httpClient) BulkPublish(ctx context.Context, tar io.Reader, contentEnco
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("publish failed: %d", resp.StatusCode)
+		return responseError("publish", resp)
 	}
 	return nil
 }
@@ -97,8 +98,9 @@ func (c *httpClient) BulkInstall(ctx context.Context, req model.CompareRequest, 
 		return nil, err
 	}
 	if resp.StatusCode >= 300 {
+		err := responseError("install", resp)
 		resp.Body.Close()
-		return nil, fmt.Errorf("install failed: %d", resp.StatusCode)
+		return nil, err
 	}
 	return resp.Body, nil
 }
@@ -115,7 +117,7 @@ func (c *httpClient) UploadFile(ctx context.Context, user, rel string, r io.Read
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("upload failed: %d", resp.StatusCode)
+		return responseError("upload", resp)
 	}
 	return nil
 }
@@ -131,8 +133,9 @@ func (c *httpClient) DownloadFile(ctx context.Context, user, rel string) (io.Rea
 		return nil, err
 	}
 	if resp.StatusCode >= 300 {
+		err := responseError("download", resp)
 		resp.Body.Close()
-		return nil, fmt.Errorf("download failed: %d", resp.StatusCode)
+		return nil, err
 	}
 	return resp.Body, nil
 }
@@ -159,7 +162,7 @@ func (c *httpClient) Status(ctx context.Context) (*model.StatusResponse, error) 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("status failed: %d", resp.StatusCode)
+		return nil, responseError("status", resp)
 	}
 	var st model.StatusResponse
 	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
@@ -176,7 +179,7 @@ func (c *httpClient) Health(ctx context.Context) (*model.HealthResponse, error) 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("health failed: %d", resp.StatusCode)
+		return nil, responseError("health", resp)
 	}
 	var h model.HealthResponse
 	if err := json.NewDecoder(resp.Body).Decode(&h); err != nil {
@@ -206,7 +209,7 @@ func (c *httpClient) Prune(ctx context.Context, deletes []model.Change) (int, er
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return 0, fmt.Errorf("prune failed: %d", resp.StatusCode)
+		return 0, responseError("prune", resp)
 	}
 	// optional: parse deleted count; server returns {"deleted":N}
 	var res struct {
@@ -217,4 +220,13 @@ func (c *httpClient) Prune(ctx context.Context, deletes []model.Change) (int, er
 		return 0, nil
 	}
 	return res.Deleted, nil
+}
+
+func responseError(op string, resp *http.Response) error {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	msg := strings.TrimSpace(string(body))
+	if msg == "" {
+		msg = resp.Status
+	}
+	return fmt.Errorf("%s failed: HTTP %d: %s", op, resp.StatusCode, msg)
 }

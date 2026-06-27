@@ -34,7 +34,7 @@ var backupListCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return fmt.Errorf("failed: %d", resp.StatusCode)
+			return responseStatusError("backup list", resp)
 		}
 
 		var list model.BackupList
@@ -73,7 +73,7 @@ var backupCreateCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return fmt.Errorf("failed: %d", resp.StatusCode)
+			return responseStatusError("backup create", resp)
 		}
 
 		var b model.Backup
@@ -111,7 +111,7 @@ var backupDeleteCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return fmt.Errorf("failed: %d", resp.StatusCode)
+			return responseStatusError("backup delete", resp)
 		}
 
 		fmt.Printf("Backup %s deleted\n", args[0])
@@ -138,7 +138,7 @@ var backupInspectCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return fmt.Errorf("failed: %d", resp.StatusCode)
+			return responseStatusError("backup inspect", resp)
 		}
 
 		var b model.Backup
@@ -202,7 +202,7 @@ var backupRestoreCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return fmt.Errorf("failed: %d", resp.StatusCode)
+			return responseStatusError("backup restore", resp)
 		}
 
 		var p model.OperationPlan

@@ -49,7 +49,7 @@ var verifyCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return fmt.Errorf("failed: %d", resp.StatusCode)
+			return responseStatusError("verify", resp)
 		}
 
 		var res model.VerifyResult

@@ -29,7 +29,7 @@ func compareHandler(store storage.Backend, cmp Comparator, cfg cfgUsers, logger 
 		includeSame := r.URL.Query().Get("include_same") == "1"
 		serverInv, err := buildStoreInventory(store, req.Users)
 		if err != nil {
-			http.Error(w, err.Error(), 500)
+			writeServerError(w, logger, "compare inventory", err, statusForStorageError(err))
 			return
 		}
 		changes := cmp.Compare(req, serverInv)
@@ -64,7 +64,7 @@ func uploadHandler(store storage.Backend, logger *logx.Logger) http.HandlerFunc 
 			return
 		}
 		if err := store.Save(user, filepath.Clean(p), r.Body); err != nil {
-			http.Error(w, err.Error(), 500)
+			writeServerError(w, logger, "upload", err, statusForStorageError(err), "user", user, "path", p)
 			return
 		}
 		logger.Info("upload", "user", user, "path", p)
@@ -82,7 +82,7 @@ func downloadHandler(store storage.Backend, logger *logx.Logger) http.HandlerFun
 		}
 		rc, err := store.Open(user, filepath.Clean(p))
 		if err != nil {
-			http.Error(w, "not found", http.StatusNotFound)
+			writeServerError(w, logger, "download", err, http.StatusNotFound, "user", user, "path", p)
 			return
 		}
 		defer rc.Close()
@@ -132,11 +132,7 @@ func publishHandler(store storage.Backend, meta *Meta, logger *logx.Logger) http
 			}
 			user, rel := parts[0], parts[1]
 			if err := store.Save(user, rel, tr); err != nil {
-				code := 500
-				if strings.Contains(err.Error(), "too long") {
-					code = 400
-				}
-				http.Error(w, err.Error(), code)
+				writeServerError(w, logger, "publish "+user+"/"+rel, err, statusForStorageError(err), "user", user, "path", rel, "stored", stored)
 				return
 			}
 			stored++
@@ -161,7 +157,7 @@ func installHandler(store storage.Backend, cmp Comparator, cfg cfgUsers, meta *M
 		}
 		serverInv, err := buildStoreInventory(store, req.Users)
 		if err != nil {
-			http.Error(w, err.Error(), 500)
+			writeServerError(w, logger, "install inventory", err, statusForStorageError(err))
 			return
 		}
 		changes := cmp.Compare(req, serverInv)

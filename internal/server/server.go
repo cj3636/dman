@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -22,7 +23,7 @@ func New(addr string, cfg *config.Config, logger *logx.Logger) (*http.Server, er
 	}
 	store, err := storage.NewBackend(cfg, "data")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s", storage.DescribeError(err))
 	}
 	meta, err := loadMeta("data")
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,22 @@ func TestClientEscapesUploadAndDownloadQueryPaths(t *testing.T) {
 				t.Fatalf("uploadSeen=%t downloadSeen=%t", uploadSeen, downloadSeen)
 			}
 		})
+	}
+}
+
+func TestClientIncludesServerErrorBody(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "publish: MariaDB/MySQL packet size error (1153): packet exceeded max_allowed_packet", http.StatusInternalServerError)
+	}))
+	defer ts.Close()
+
+	client := New(ts.URL, "")
+	err := client.BulkPublish(context.Background(), http.NoBody, "")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "HTTP 500") || !strings.Contains(msg, "max_allowed_packet") {
+		t.Fatalf("unexpected error: %s", msg)
 	}
 }

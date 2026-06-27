@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"time"
@@ -20,6 +21,7 @@ import (
 const (
 	mariaMaxRetries    = 3
 	mariaSchemaVersion = 1
+	mariaChunkSize     = 512 * 1024
 )
 
 type mariaRealBackend struct{ db *sql.DB }
@@ -37,6 +39,9 @@ func (m *mariaRealBackend) retry(ctx context.Context, op string, fn func() error
 		err = fn()
 		if err == nil {
 			return nil
+		}
+		if !retryableStorageError(err) {
+			return fmt.Errorf("%s failed: %w", op, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -157,10 +162,26 @@ func (m *mariaRealBackend) ensureSchema(ctx context.Context) error {
 		rel_path TEXT NOT NULL,
 		size_bytes BIGINT NOT NULL,
 		sha256 CHAR(64) NOT NULL,
-		data LONGBLOB NOT NULL,
+		data LONGBLOB NULL,
 		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 		PRIMARY KEY (user_name, rel_hash),
 		KEY idx_dman_files_user (user_name)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE dman_files MODIFY COLUMN data LONGBLOB NULL`); err != nil {
+		return fmt.Errorf("migrate dman_files data column: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS dman_file_chunks (
+		user_name VARCHAR(128) NOT NULL,
+		rel_hash BINARY(32) NOT NULL,
+		chunk_index INT NOT NULL,
+		data MEDIUMBLOB NOT NULL,
+		PRIMARY KEY (user_name, rel_hash, chunk_index),
+		CONSTRAINT fk_dman_file_chunks_file
+			FOREIGN KEY (user_name, rel_hash)
+			REFERENCES dman_files (user_name, rel_hash)
+			ON DELETE CASCADE
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`); err != nil {
 		return err
 	}
@@ -195,20 +216,14 @@ func (m *mariaRealBackend) Save(user, rel string, r io.Reader) error {
 	if err != nil {
 		return err
 	}
-	data, err := io.ReadAll(r)
-	if err != nil {
-		return err
-	}
-	contentHash := sha256.Sum256(data)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return m.retry(ctx, "save", func() error {
-		tx, err := m.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback()
-		_, err = tx.ExecContext(ctx, `INSERT INTO dman_files
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("save failed: %w", err)
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO dman_files
 			(user_name, rel_hash, rel_path, size_bytes, sha256, data)
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON DUPLICATE KEY UPDATE
@@ -217,12 +232,60 @@ func (m *mariaRealBackend) Save(user, rel string, r io.Reader) error {
 				sha256=VALUES(sha256),
 				data=VALUES(data),
 				updated_at=CURRENT_TIMESTAMP`,
-			u, relHash, p, len(data), hex.EncodeToString(contentHash[:]), data)
-		if err != nil {
-			return err
+		u, relHash, p, 0, "", nil)
+	if err != nil {
+		return fmt.Errorf("save failed: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM dman_file_chunks WHERE user_name=? AND rel_hash=?`, u, relHash); err != nil {
+		return fmt.Errorf("save failed: %w", err)
+	}
+	size, hashHex, err := m.saveChunks(ctx, tx, u, relHash, r)
+	if err != nil {
+		return fmt.Errorf("save failed: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE dman_files SET size_bytes=?, sha256=?, updated_at=CURRENT_TIMESTAMP WHERE user_name=? AND rel_hash=?`, size, hashHex, u, relHash); err != nil {
+		return fmt.Errorf("save failed: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("save failed: %w", err)
+	}
+	return nil
+}
+
+func (m *mariaRealBackend) saveChunks(ctx context.Context, tx *sql.Tx, user string, relHash []byte, r io.Reader) (int64, string, error) {
+	buf := make([]byte, mariaChunkSize)
+	h := sha256.New()
+	var size int64
+	idx := 0
+	for {
+		n, readErr := io.ReadFull(r, buf)
+		if readErr == io.ErrUnexpectedEOF || readErr == io.EOF {
+			if n > 0 {
+				if err := insertMariaChunk(ctx, tx, h, user, relHash, idx, buf[:n]); err != nil {
+					return size, "", err
+				}
+				size += int64(n)
+			}
+			break
 		}
-		return tx.Commit()
-	})
+		if readErr != nil {
+			return size, "", readErr
+		}
+		if err := insertMariaChunk(ctx, tx, h, user, relHash, idx, buf[:n]); err != nil {
+			return size, "", err
+		}
+		size += int64(n)
+		idx++
+	}
+	return size, hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func insertMariaChunk(ctx context.Context, tx *sql.Tx, h hash.Hash, user string, relHash []byte, idx int, chunk []byte) error {
+	if _, err := h.Write(chunk); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO dman_file_chunks (user_name, rel_hash, chunk_index, data) VALUES (?, ?, ?, ?)`, user, relHash, idx, chunk)
+	return err
 }
 
 func (m *mariaRealBackend) Open(user, rel string) (*os.File, error) {
@@ -232,14 +295,52 @@ func (m *mariaRealBackend) Open(user, rel string) (*os.File, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	var hasInline bool
 	var data []byte
 	err = m.retry(ctx, "open", func() error {
-		row := m.db.QueryRowContext(ctx, `SELECT data FROM dman_files WHERE user_name=? AND rel_hash=?`, u, relHash)
-		return row.Scan(&data)
+		row := m.db.QueryRowContext(ctx, `SELECT data IS NOT NULL, COALESCE(data, '') FROM dman_files WHERE user_name=? AND rel_hash=?`, u, relHash)
+		return row.Scan(&hasInline, &data)
 	})
 	if err != nil {
 		return nil, err
 	}
+	if hasInline {
+		return tempMariaFile(data)
+	}
+
+	f, err := os.CreateTemp("", ".dman-maria-*.")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.db.QueryContext(ctx, `SELECT data FROM dman_file_chunks WHERE user_name=? AND rel_hash=? ORDER BY chunk_index`, u, relHash)
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var chunk []byte
+		if err := rows.Scan(&chunk); err != nil {
+			f.Close()
+			return nil, err
+		}
+		if _, err := f.Write(chunk); err != nil {
+			f.Close()
+			return nil, err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if _, err := f.Seek(0, 0); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+func tempMariaFile(data []byte) (*os.File, error) {
 	f, err := os.CreateTemp("", ".dman-maria-*.")
 	if err != nil {
 		return nil, err

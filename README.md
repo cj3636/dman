@@ -388,7 +388,7 @@ Available scopes are `read`, `publish`, `install`, `delete`, `backup`, `restore`
 ### MariaDB/MySQL Primary Storage
 - **Use Case:** Server deployments that need database-managed durable storage
 - **Configuration:** `storage.mode: "mariadb-primary"`
-- **Features:** InnoDB tables, schema migration tracking, transactional replacement, SHA-256 metadata, and clear startup failure when MariaDB is unavailable
+- **Features:** InnoDB tables, schema migration tracking, transactional replacement, chunked file content, SHA-256 metadata, and clear startup failure when MariaDB is unavailable
 - **Status:** Implemented; optional integration tests require `DMAN_TEST_MARIA_*` variables
 
 ### Flat-file With MariaDB Backup
@@ -417,6 +417,8 @@ dman storage export-flatfile ./exported-data
 ```
 
 Migrations copy data without deleting the source, verify hashes before switching `storage.mode`, and create a pre-migration flat-file export under `data/storage-backups/` unless `--no-backup` is supplied. `export-flatfile` writes inspectable files plus `_dman/manifest.json`.
+
+MariaDB file content is stored in 512 KiB chunks so normal dman publishes do not require changing an existing server's `max_allowed_packet`. If MariaDB still reports `Got a packet bigger than 'max_allowed_packet'`, confirm the server is running the updated dman binary, restart it so schema migrations run, and then retry the publish. Raising `max_allowed_packet` is only a fallback for unusually constrained database installations.
 
 ---
 

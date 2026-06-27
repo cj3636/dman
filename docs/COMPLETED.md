@@ -521,7 +521,7 @@ MariaDB storage now includes:
 * Schema migration tracking
 * InnoDB tables
 * Transactional replacement
-* File content
+* Chunked file content to avoid normal `max_allowed_packet` failures
 * User and path metadata
 * SHA-256 hashes
 * Size metadata
