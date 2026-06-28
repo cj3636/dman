@@ -60,8 +60,8 @@ func Scoped(cfg *config.Config, requiredScope string) func(http.Handler) http.Ha
 }
 
 func authorize(cfg *config.Config, token, requiredScope string) (bool, int) {
-	legacy := cfg.AuthTokenValue()
-	if legacy != "" && subtle.ConstantTimeCompare([]byte(token), []byte(legacy)) == 1 {
+	shared := cfg.BearerToken()
+	if shared != "" && subtle.ConstantTimeCompare([]byte(token), []byte(shared)) == 1 {
 		return true, http.StatusOK
 	}
 

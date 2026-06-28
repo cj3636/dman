@@ -18,7 +18,7 @@ import (
 
 // Test bulk publish with gzip and install with gzip response.
 func TestGzipPublishInstall(t *testing.T) {
-	cfg := &config.Config{AuthToken: "tok", Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
+	cfg := &config.Config{Credential: config.LiteralCredential("tok"), Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
 	store, _ := storage.New(t.TempDir())
 	meta, _ := loadMeta(t.TempDir())
 	logger := logx.New()
@@ -77,7 +77,7 @@ func TestGzipPublishInstall(t *testing.T) {
 }
 
 func TestPruneEndpoint(t *testing.T) {
-	cfg := &config.Config{AuthToken: "tok", Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
+	cfg := &config.Config{Credential: config.LiteralCredential("tok"), Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
 	storeDir := t.TempDir()
 	store, _ := storage.New(storeDir)
 	meta, _ := loadMeta(storeDir)

@@ -23,16 +23,23 @@ func (c *Config) ResolveAuthToken(override string) error {
 		}
 		c.runtimeToken = tok
 	default:
-		c.runtimeToken = c.AuthToken
+		c.runtimeToken = ""
 	}
 	return nil
 }
 
-func (c *Config) AuthTokenValue() string {
-	if c.runtimeToken != "" {
+func (c *Config) BearerToken() string {
+	unlock := c.LockAuth()
+	defer unlock()
+	if c.runtimeToken != "" || c.Credential == "" {
 		return c.runtimeToken
 	}
-	return c.AuthToken
+	token, err := ResolveCredential(c.Credential)
+	if err != nil {
+		return ""
+	}
+	c.runtimeToken = token
+	return c.runtimeToken
 }
 
 func (c *Config) HasRuntimeAuthToken() bool {
@@ -42,10 +49,6 @@ func (c *Config) HasRuntimeAuthToken() bool {
 func (c *Config) LockAuth() func() {
 	c.authMu.Lock()
 	return c.authMu.Unlock
-}
-
-func (c *Config) UsesEmbeddedAuthToken() bool {
-	return c.AuthToken != "" && c.Credential == "" && c.runtimeToken == c.AuthToken
 }
 
 func ResolveCredential(ref string) (string, error) {

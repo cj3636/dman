@@ -1,82 +1,44 @@
-# Example production-ready configuration used on Ubuntu
-# This file demonstrates nested config sections, glob tracking, and exclusions.
-server_url: http://localhost:3626
+# dman configuration example.
+# This file uses the strict current schema. Unknown keys are rejected.
+
+server_url: http://localhost:7099
 credential: env:DMAN_AUTH_TOKEN
+
 storage:
   mode: flatfile
 
-# Server-side named tokens are stored as hashes. Create entries with:
-#   dman --config /etc/dman/dman.yaml token create server1 --scopes read,publish,install
-auth:
-  tokens: []
+track:
+  - .bash_aliases
+  - .bashrc
+  - .config/glow/glow.yml
+  - .gitconfig
+  - .profile
+  - .ssh/config
+  - .tmux.conf
+  - .vimrc
+  - .zprofile
+  - .zshrc
 
-# Limits configuration (optional)
-limits:
-  enabled: false
-  max_file_size: 0
-  max_transfer_size: 0
-  max_extracted_size: 0
-  max_file_count: 0
-  max_path_length: 0
-  max_operation_duration: 0
-  max_concurrent_operations: 0
+users:
+  alice:
+    home: /home/alice/
 
-# Safety configuration (optional)
 safety:
   enabled: true
   warn:
-    max_change_percentage: 25.0
-    max_delete_percentage: 15.0
+    max_change_percentage: 25
+    max_delete_percentage: 15
   refuse:
-    max_change_percentage: 50.0
-    max_delete_percentage: 30.0
+    max_change_percentage: 50
+    max_delete_percentage: 30
 
-# Global tracking patterns applied to every user unless they override track
-track:
-  - .agent
-  - .bash_aliases
-  - .bashrc
-  - .colors
-  - .config/glow/glow.yml
-  - .dircolors
-  - .fzf_git
-  - .gitconfig
-  - .nano/**
-  - .nanorc
-  - .oh-my-zsh/plugins/**/*.zsh
-  - .oh-my-zsh/themes/*.zsh-theme
-  - .profile
-  - .selected_editor
-  - .wakeonlan
-  - .zlogin
-  - .zlogout
-  - .zprofile
-  - .zshrc
-  - docs/
-  - "!docs/config.yaml"
+# Optional: named client tokens for server-side scoped access.
+# Generate entries with:
+#   dman --config /etc/dman/dman.yaml token create laptop --scopes read,publish,install
+auth:
+  tokens: []
 
-# Per-user settings; leave track empty to inherit the global list
-users:
-  ubuntu:
-    home: /home/ubuntu/
-    track: []
-  root:
-    home: /root/
-    track: []
-
-# Redis connection options (used when storage.mode: redis)
-redis:
-  addr: 127.0.0.1:6379
-  socket: ""
-  username: ""
-  password: ""
-  db: 0
-  tls: false
-  tls_ca: ""
-  tls_insecure_skip_verify: false
-  tls_server_name: ""
-
-# MariaDB/MySQL options (used when storage.mode uses MariaDB)
+# Optional: MariaDB backend. Set storage.mode to mariadb to use it.
 db:
   addr: 127.0.0.1:3306
   socket: ""
@@ -91,18 +53,5 @@ db:
   tls_insecure_skip_verify: false
   tls_server_name: ""
 
-# Client identity (optional)
 client:
   hostname: auto
-
-# Logical hosts mapping
-hosts:
-  server-fleet:
-    aliases:
-      - server1
-      - server2
-      - server3
-    tags:
-      - linux
-      - server
-      - production

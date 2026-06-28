@@ -22,7 +22,7 @@ var statusCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		client := transfer.New(c.ServerURL, c.AuthTokenValue())
+		client := transfer.New(c.ServerURL, c.BearerToken())
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		h, err := client.Health(ctx)
@@ -35,7 +35,7 @@ var statusCmd = &cobra.Command{
 		} else {
 			fmt.Printf("health: %+v\n", h)
 		}
-		if c.AuthTokenValue() != "" {
+		if c.BearerToken() != "" {
 			st, err := client.Status(ctx)
 			if err == nil {
 				if statusJSON {

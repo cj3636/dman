@@ -36,7 +36,7 @@ var compareCmd = &cobra.Command{
 			return err
 		}
 		reqBody := model.CompareRequest{Users: c.UserNames(), Inventory: inv}
-		client := transfer.New(c.ServerURL, c.AuthTokenValue())
+		client := transfer.New(c.ServerURL, c.BearerToken())
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		changes, err := client.Compare(ctx, reqBody, compareShowSame)

@@ -25,18 +25,19 @@ var initCmd = &cobra.Command{
 		}
 		reader := bufio.NewReader(os.Stdin)
 
-		// Hostname & Port
-		fmt.Printf("Hostname [localhost]: ")
+		defaults := config.DefaultConfig()
+
+		fmt.Printf("Hostname [%s]: ", config.DefaultServerHost)
 		host, _ := reader.ReadString('\n')
 		host = strings.TrimSpace(host)
 		if host == "" {
-			host = "localhost"
+			host = config.DefaultServerHost
 		}
-		fmt.Printf("Port [7099]: ")
+		fmt.Printf("Port [%s]: ", config.DefaultServerPort)
 		port, _ := reader.ReadString('\n')
 		port = strings.TrimSpace(port)
 		if port == "" {
-			port = "7099"
+			port = config.DefaultServerPort
 		}
 		url := fmt.Sprintf("http://%s:%s", host, port)
 
@@ -48,37 +49,42 @@ var initCmd = &cobra.Command{
 			tok = randomToken(24)
 		}
 
-		// Users
-		fmt.Printf("Users (comma separated) [root,cjserver]: ")
+		defaultUserMap := config.DefaultUsers()
+		defaultUsers := strings.Join(config.DefaultUserNames(), ",")
+		fmt.Printf("Users (comma separated) [%s]: ", defaultUsers)
 		userLine, _ := reader.ReadString('\n')
 		userLine = strings.TrimSpace(userLine)
 		if userLine == "" {
-			userLine = "root,cjserver"
+			userLine = defaultUsers
 		}
 		userParts := splitCommaList(userLine)
 		usersMap := map[string]config.User{}
 		for _, un := range userParts {
-			if un == "root" {
-				usersMap[un] = config.User{Home: "/root/"}
-			} else {
-				usersMap[un] = config.User{Home: "/home/" + un + "/"}
+			if defaultUser, ok := defaultUserMap[un]; ok {
+				usersMap[un] = defaultUser
+				continue
 			}
+			usersMap[un] = config.User{Home: config.HomeForUser(un)}
 		}
 
 		// Tracks
 		fmt.Println("Default track list (comma separated) - press Enter to accept defaults:")
-		fmt.Println(strings.Join(config.DefaultTrack, ","))
+		fmt.Println(strings.Join(config.DefaultTrack(), ","))
 		fmt.Printf("Track overrides: ")
 		incLine, _ := reader.ReadString('\n')
 		incLine = strings.TrimSpace(incLine)
 		var track []string
 		if incLine == "" {
-			track = config.DefaultTrack
+			track = config.DefaultTrack()
 		} else {
 			track = splitCommaList(incLine)
 		}
 
-		cfgObj := &config.Config{AuthToken: tok, ServerURL: url, GlobalTrack: config.BuildTrackEntryListForInit(track), Users: usersMap}
+		cfgObj := defaults
+		cfgObj.ServerURL = url
+		cfgObj.Credential = config.LiteralCredential(tok)
+		cfgObj.GlobalTrack = config.TrackEntries(track)
+		cfgObj.Users = usersMap
 		if err := config.Save(cfgObj, path); err != nil {
 			return err
 		}
@@ -88,22 +94,10 @@ var initCmd = &cobra.Command{
 	},
 }
 
-func init() { rootCmd.AddCommand(initCmd) }
-
 func randomToken(n int) string {
 	b := make([]byte, n)
 	rand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-func ensureTrailingSlash(s string) string {
-	if s == "" {
-		return s
-	}
-	if strings.HasSuffix(s, string(os.PathSeparator)) {
-		return s
-	}
-	return s + string(os.PathSeparator)
 }
 
 func splitCommaList(s string) []string {

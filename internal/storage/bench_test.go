@@ -24,12 +24,12 @@ func benchmarkBackend(b *testing.B, cfg *config.Config) {
 }
 
 func BenchmarkSaveDisk(b *testing.B) {
-	cfg := &config.Config{ServerURL: "http://x", StorageDriver: "disk", Users: map[string]config.User{"u": {Home: "/h/"}}}
+	cfg := &config.Config{ServerURL: "http://x", Storage: config.StorageConfig{Mode: "flatfile"}, Users: map[string]config.User{"u": {Home: "/h/"}}}
 	benchmarkBackend(b, cfg)
 }
 
 func BenchmarkSaveRedisMem(b *testing.B) {
-	cfg := &config.Config{ServerURL: "http://x", StorageDriver: "redis-mem", Users: map[string]config.User{"u": {Home: "/h/"}}}
+	cfg := &config.Config{ServerURL: "http://x", Storage: config.StorageConfig{Mode: "redis-mem"}, Users: map[string]config.User{"u": {Home: "/h/"}}}
 	benchmarkBackend(b, cfg)
 }
 
@@ -38,7 +38,7 @@ func BenchmarkSaveRedisOptional(b *testing.B) {
 	if addr == "" {
 		b.Skip("DMAN_BENCH_REDIS_ADDR not set")
 	}
-	cfg := &config.Config{ServerURL: "http://x", StorageDriver: "redis", Users: map[string]config.User{"u": {Home: "/h/"}}, Redis: config.Redis{Addr: addr}}
+	cfg := &config.Config{ServerURL: "http://x", Storage: config.StorageConfig{Mode: "redis"}, Users: map[string]config.User{"u": {Home: "/h/"}}, Redis: config.Redis{Addr: addr}}
 	if err := cfg.Validate(); err != nil {
 		b.Fatalf("validate: %v", err)
 	}

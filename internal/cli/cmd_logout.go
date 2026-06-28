@@ -14,8 +14,8 @@ var logoutCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		c.AuthToken = ""
-		fmt.Println("token cleared (remember to set again with 'dman login')")
+		c.Credential = ""
+		fmt.Println("credential cleared (remember to set again with 'dman login')")
 		return config.Save(c, cfgPath)
 	},
 }

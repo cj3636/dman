@@ -20,9 +20,9 @@ var configLintCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Fprintf(cmd.OutOrStdout(), "configuration OK (storage.mode=%s)\n", cfg.StorageDriver)
-		if cfg.AuthToken != "" {
-			fmt.Fprintln(cmd.OutOrStdout(), "warning: auth_token embeds a secret in YAML; prefer credential or auth.tokens for production")
+		fmt.Fprintf(cmd.OutOrStdout(), "configuration OK (storage.mode=%s)\n", cfg.StorageMode())
+		if strings.HasPrefix(cfg.Credential, "literal:") {
+			fmt.Fprintln(cmd.OutOrStdout(), "warning: credential embeds a literal token in YAML; prefer an env: or file: credential for shared systems")
 		}
 		if cfg.Credential != "" {
 			fmt.Fprintln(cmd.OutOrStdout(), "credential: configured")

@@ -6,5 +6,3 @@ var configCmd = &cobra.Command{
 	Use:   "config",
 	Short: "Configuration utilities",
 }
-
-func init() { rootCmd.AddCommand(configCmd) }

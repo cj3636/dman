@@ -13,7 +13,7 @@ import (
 
 // Test invalid gzip Content-Encoding on /publish
 func TestPublishInvalidGzip(t *testing.T) {
-	cfg := &config.Config{ServerURL: "http://x", AuthToken: "tok", Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
+	cfg := &config.Config{ServerURL: "http://x", Credential: config.LiteralCredential("tok"), Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestPublishInvalidGzip(t *testing.T) {
 
 // Test invalid tar (not a tar archive) without gzip
 func TestPublishInvalidTar(t *testing.T) {
-	cfg := &config.Config{ServerURL: "http://x", AuthToken: "tok", Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
+	cfg := &config.Config{ServerURL: "http://x", Credential: config.LiteralCredential("tok"), Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("validate: %v", err)
 	}

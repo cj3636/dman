@@ -20,10 +20,7 @@ import (
 var installBulk bool
 var installJSON bool
 var installGzip bool
-var installDryRun bool
-var installVerbose bool
 var installAllowLargeDelta bool
-var installForce bool
 var installBackup bool
 var installNoBackup bool
 
@@ -31,10 +28,7 @@ func init() {
 	installCmd.Flags().BoolVar(&installBulk, "bulk", false, "use tar bulk install endpoint")
 	installCmd.Flags().BoolVar(&installJSON, "json", false, "output JSON summary")
 	installCmd.Flags().BoolVar(&installGzip, "gzip", false, "request gzip compressed bulk tar")
-	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "plan operation without executing")
-	installCmd.Flags().BoolVar(&installVerbose, "verbose", false, "show detailed plan actions")
 	installCmd.Flags().BoolVar(&installAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
-	installCmd.Flags().BoolVar(&installForce, "force", false, "force overwrite local files ignoring conflicts")
 	installCmd.Flags().BoolVar(&installBackup, "backup", false, "force pre-operation backup")
 	installCmd.Flags().BoolVar(&installNoBackup, "no-backup", false, "disable pre-operation backup")
 }
@@ -53,7 +47,7 @@ var installCmd = &cobra.Command{
 			return err
 		}
 		reqBody := model.CompareRequest{Users: c.UserNames(), Inventory: inv}
-		client := transfer.New(c.ServerURL, c.AuthTokenValue())
+		client := transfer.New(c.ServerURL, c.BearerToken())
 		timeoutDuration := 60 * time.Second
 		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {
 			timeoutDuration = time.Duration(c.Limits.MaxOperationDuration) * time.Second
@@ -85,8 +79,8 @@ var installCmd = &cobra.Command{
 			p.AddError(safetyRes.Reason)
 		}
 
-		if installDryRun {
-			plan.PrintPlan(p, installJSON, installVerbose)
+		if operationDryRun {
+			plan.PrintPlan(p, installJSON, operationVerbose)
 			return nil
 		}
 

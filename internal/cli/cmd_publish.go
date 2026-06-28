@@ -3,7 +3,6 @@ package cli
 import (
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -21,8 +20,6 @@ var publishBulk bool
 var publishPrune bool
 var publishJSON bool
 var publishGzip bool
-var publishDryRun bool
-var publishVerbose bool
 var publishAllowLargeDelta bool
 var publishBackup bool
 var publishNoBackup bool
@@ -32,8 +29,6 @@ func init() {
 	publishCmd.Flags().BoolVar(&publishPrune, "prune", false, "delete server files missing locally")
 	publishCmd.Flags().BoolVar(&publishJSON, "json", false, "output JSON summary")
 	publishCmd.Flags().BoolVar(&publishGzip, "gzip", false, "gzip compress bulk tar payload")
-	publishCmd.Flags().BoolVar(&publishDryRun, "dry-run", false, "plan operation without executing")
-	publishCmd.Flags().BoolVar(&publishVerbose, "verbose", false, "show detailed plan actions")
 	publishCmd.Flags().BoolVar(&publishAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
 	publishCmd.Flags().BoolVar(&publishBackup, "backup", false, "force pre-operation backup")
 	publishCmd.Flags().BoolVar(&publishNoBackup, "no-backup", false, "disable pre-operation backup")
@@ -53,7 +48,7 @@ var publishCmd = &cobra.Command{
 			return err
 		}
 		reqBody := model.CompareRequest{Users: c.UserNames(), Inventory: inv}
-		client := transfer.New(c.ServerURL, c.AuthTokenValue())
+		client := transfer.New(c.ServerURL, c.BearerToken())
 
 		timeoutDuration := 90 * time.Second
 		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {
@@ -83,8 +78,8 @@ var publishCmd = &cobra.Command{
 			p.AddError(safetyRes.Reason)
 		}
 
-		if publishDryRun {
-			plan.PrintPlan(p, publishJSON, publishVerbose)
+		if operationDryRun {
+			plan.PrintPlan(p, publishJSON, operationVerbose)
 			return nil
 		}
 
@@ -202,15 +197,4 @@ var publishCmd = &cobra.Command{
 		}
 		return nil
 	},
-}
-
-func legacyPrunePayload(changes []model.Change) []byte {
-	var dels []map[string]string
-	for _, ch := range changes {
-		if ch.Type == model.ChangeDelete {
-			dels = append(dels, map[string]string{"user": ch.User, "path": ch.Path})
-		}
-	}
-	b, _ := json.Marshal(map[string]any{"deletes": dels})
-	return b
 }

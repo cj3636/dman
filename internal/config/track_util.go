@@ -8,10 +8,10 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-func buildTrackEntryList(strList []string) []TrackEntry {
-	var out []TrackEntry
-	for _, s := range strList {
-		out = append(out, TrackEntry{Path: s})
+func TrackEntries(paths []string) []TrackEntry {
+	out := make([]TrackEntry, 0, len(paths))
+	for _, path := range paths {
+		out = append(out, TrackEntry{Path: path})
 	}
 	return out
 }
@@ -23,7 +23,7 @@ func effectiveTrack(userTrack, globalTrack []TrackEntry) []TrackEntry {
 	if len(globalTrack) > 0 {
 		return globalTrack
 	}
-	return buildTrackEntryList(DefaultTrack)
+	return DefaultTrackEntries()
 }
 
 func validateTrackList(list []TrackEntry, scope string) error {

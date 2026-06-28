@@ -41,10 +41,10 @@ func TestMariaBackendContractOptional(t *testing.T) {
 	RunBackendContract(t, func(t *testing.T) Backend {
 		t.Helper()
 		cfg := &config.Config{
-			ServerURL:     "http://x",
-			StorageDriver: "mariadb-primary",
-			Users:         map[string]config.User{"u": {Home: "/h/"}},
-			Maria:         config.Maria{Addr: addr, Socket: socket, DB: db, User: user, Password: pass},
+			ServerURL: "http://x",
+			Storage:   config.StorageConfig{Mode: "mariadb"},
+			Users:     map[string]config.User{"u": {Home: "/h/"}},
+			Maria:     config.Maria{Addr: addr, Socket: socket, DB: db, User: user, Password: pass},
 		}
 		if err := cfg.Validate(); err != nil {
 			t.Fatal(err)

@@ -237,8 +237,6 @@ var archiveVerifyCmd = &cobra.Command{
 	},
 }
 
-var archiveImportDryRun bool
-var archiveImportVerbose bool
 var archiveImportJSON bool
 
 var archiveImportCmd = &cobra.Command{
@@ -295,8 +293,8 @@ var archiveImportCmd = &cobra.Command{
 		}
 
 		p := plan.BuildPlan("import", changes)
-		if archiveImportDryRun {
-			plan.PrintPlan(p, archiveImportJSON, archiveImportVerbose)
+		if operationDryRun {
+			plan.PrintPlan(p, archiveImportJSON, operationVerbose)
 			return nil
 		}
 
@@ -375,8 +373,6 @@ func parseUserRelArchive(path string) (string, string) {
 }
 
 func init() {
-	archiveImportCmd.Flags().BoolVar(&archiveImportDryRun, "dry-run", false, "plan operation without executing")
-	archiveImportCmd.Flags().BoolVar(&archiveImportVerbose, "verbose", false, "show detailed plan actions")
 	archiveImportCmd.Flags().BoolVar(&archiveImportJSON, "json", false, "output JSON summary")
 
 	archiveCmd.AddCommand(archiveExportCmd, archiveInspectCmd, archiveVerifyCmd, archiveImportCmd)

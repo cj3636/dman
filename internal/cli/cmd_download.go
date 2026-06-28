@@ -14,14 +14,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var downloadDryRun bool
-var downloadVerbose bool
 var downloadJSON bool
 var downloadAllowLargeDelta bool
 
 func init() {
-	downloadCmd.Flags().BoolVar(&downloadDryRun, "dry-run", false, "plan operation without executing")
-	downloadCmd.Flags().BoolVar(&downloadVerbose, "verbose", false, "show detailed plan actions")
 	downloadCmd.Flags().BoolVar(&downloadJSON, "json", false, "output JSON summary")
 	downloadCmd.Flags().BoolVar(&downloadAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
 }
@@ -57,8 +53,8 @@ var downloadCmd = &cobra.Command{
 			p.AddError(safetyRes.Reason)
 		}
 
-		if downloadDryRun {
-			plan.PrintPlan(p, downloadJSON, downloadVerbose)
+		if operationDryRun {
+			plan.PrintPlan(p, downloadJSON, operationVerbose)
 			return nil
 		}
 
@@ -72,7 +68,7 @@ var downloadCmd = &cobra.Command{
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 			return err
 		}
-		client := transfer.New(c.ServerURL, c.AuthTokenValue())
+		client := transfer.New(c.ServerURL, c.BearerToken())
 
 		timeoutDuration := 30 * time.Second
 		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {

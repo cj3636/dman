@@ -24,7 +24,7 @@ var loginCmd = &cobra.Command{
 		if tok == "" {
 			return fmt.Errorf("empty token")
 		}
-		c.AuthToken = tok
+		c.Credential = config.LiteralCredential(tok)
 		return config.Save(c, cfgPath)
 	},
 }

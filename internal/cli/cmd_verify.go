@@ -10,11 +10,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var verifyDryRun bool
-var verifyVerbose bool
 var verifyJSON bool
 var verifyQuick bool
-var verifyFull bool
 var verifyRepair bool
 
 var verifyCmd = &cobra.Command{
@@ -35,7 +32,7 @@ var verifyCmd = &cobra.Command{
 			Level:  level,
 			Target: "all",
 			Repair: verifyRepair,
-			DryRun: verifyDryRun,
+			DryRun: operationDryRun,
 		}
 
 		b, _ := json.Marshal(reqBody)
@@ -90,11 +87,6 @@ var verifyCmd = &cobra.Command{
 
 func init() {
 	verifyCmd.Flags().BoolVar(&verifyQuick, "quick", false, "quick validation without loading full data")
-	verifyCmd.Flags().BoolVar(&verifyFull, "full", true, "full data validation")
 	verifyCmd.Flags().BoolVar(&verifyRepair, "repair", false, "attempt to repair issues")
-	verifyCmd.Flags().BoolVar(&verifyDryRun, "dry-run", false, "simulate repair")
-	verifyCmd.Flags().BoolVar(&verifyVerbose, "verbose", false, "show detailed output")
 	verifyCmd.Flags().BoolVar(&verifyJSON, "json", false, "json output")
-
-	rootCmd.AddCommand(verifyCmd)
 }

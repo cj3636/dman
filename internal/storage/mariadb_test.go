@@ -19,7 +19,7 @@ func TestMariaBackendOptional(t *testing.T) {
 	if db == "" || user == "" || (addr == "" && socket == "") {
 		t.Skip("maria env vars not set")
 	}
-	cfg := &config.Config{ServerURL: "http://x", StorageDriver: "mariadb", Users: map[string]config.User{"u": {Home: "/h/"}}, Maria: config.Maria{Addr: addr, Socket: socket, DB: db, User: user, Password: pass}}
+	cfg := &config.Config{ServerURL: "http://x", Storage: config.StorageConfig{Mode: "mariadb"}, Users: map[string]config.User{"u": {Home: "/h/"}}, Maria: config.Maria{Addr: addr, Socket: socket, DB: db, User: user, Password: pass}}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("validate: %v", err)
 	}

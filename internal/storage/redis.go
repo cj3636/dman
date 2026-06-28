@@ -20,8 +20,7 @@ import (
 //
 //	base key holds JSON manifest {"chunks":N,"v":1}; each chunk stored at base:chunk:i (256KB default).
 //
-// Supports legacy single-value objects created before chunking. Includes simple exponential backoff retries.
-// NOTE: Future enhancements: configurable chunk size, metadata hash side-car, pipeline/multi optimizations.
+// Supports single-value objects created before chunking. Includes simple exponential backoff retries.
 type redisBackend struct {
 	client *redis.Client
 }

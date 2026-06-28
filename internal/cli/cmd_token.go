@@ -40,7 +40,7 @@ var tokenCreateCmd = &cobra.Command{
 			return err
 		}
 		now := time.Now().UTC()
-		entry := config.AuthToken{
+		entry := config.ClientToken{
 			ClientID:  args[0],
 			TokenID:   tokenID,
 			Hash:      auth.HashToken(token),
@@ -136,7 +136,7 @@ var tokenRotateCmd = &cobra.Command{
 		}
 		now := time.Now().UTC()
 		newID := args[0] + "-rotated-" + now.Format("20060102150405")
-		c.Auth.Tokens = append(c.Auth.Tokens, config.AuthToken{
+		c.Auth.Tokens = append(c.Auth.Tokens, config.ClientToken{
 			ClientID:  old.ClientID,
 			TokenID:   newID,
 			Hash:      auth.HashToken(token),

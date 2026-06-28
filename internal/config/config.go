@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 
 	"io/fs"
@@ -16,9 +17,8 @@ import (
 )
 
 type User struct {
-	Home        string       `yaml:"home" json:"home"`
-	Track       []TrackEntry `yaml:"track" json:"track"`
-	LegacyTrack []string     `yaml:"include,omitempty" json:"-"`
+	Home  string       `yaml:"home" json:"home"`
+	Track []TrackEntry `yaml:"track,omitempty" json:"track,omitempty"`
 }
 
 // Redis configuration.
@@ -50,7 +50,7 @@ type Maria struct {
 	TLSServerName   string `yaml:"tls_server_name" json:"tls_server_name"`
 }
 
-type AuthToken struct {
+type ClientToken struct {
 	ClientID  string   `yaml:"client_id" json:"client_id"`
 	TokenID   string   `yaml:"token_id" json:"token_id"`
 	Hash      string   `yaml:"hash" json:"hash"`
@@ -62,7 +62,7 @@ type AuthToken struct {
 }
 
 type AuthConfig struct {
-	Tokens []AuthToken `yaml:"tokens" json:"tokens"`
+	Tokens []ClientToken `yaml:"tokens,omitempty" json:"tokens,omitempty"`
 }
 
 type StorageConfig struct {
@@ -70,25 +70,22 @@ type StorageConfig struct {
 }
 
 type Config struct {
-	AuthToken     string                `yaml:"auth_token" json:"auth_token"`
-	Credential    string                `yaml:"credential" json:"credential"`
-	Auth          AuthConfig            `yaml:"auth" json:"auth"`
-	ServerURL     string                `yaml:"server_url" json:"server_url"`
-	StorageDriver string                `yaml:"storage_driver" json:"storage_driver"`
-	Storage       StorageConfig         `yaml:"storage" json:"storage"`
-	GlobalTrack   []TrackEntry          `yaml:"track" json:"track"`
-	LegacyTrack   []string              `yaml:"include,omitempty" json:"-"`
-	Client        ClientConfig          `yaml:"client" json:"client"`
-	Hosts         map[string]HostConfig `yaml:"hosts" json:"hosts"`
-	Users         map[string]User       `yaml:"users" json:"users"`
-	Redis         Redis                 `yaml:"redis" json:"redis"`
-	Maria         Maria                 `yaml:"db" json:"db"`
-	Limits        model.Limits          `yaml:"limits" json:"limits"`
-	Safety        model.Safety          `yaml:"safety" json:"safety"`
-	Backups       model.BackupConfig    `yaml:"backups" json:"backups"`
-	authMu        sync.Mutex
-	runtimeToken  string
-	path          string // loaded from
+	Credential   string                `yaml:"credential,omitempty" json:"credential,omitempty"`
+	Auth         AuthConfig            `yaml:"auth,omitempty" json:"auth,omitempty"`
+	ServerURL    string                `yaml:"server_url,omitempty" json:"server_url,omitempty"`
+	Storage      StorageConfig         `yaml:"storage,omitempty" json:"storage,omitempty"`
+	GlobalTrack  []TrackEntry          `yaml:"track,omitempty" json:"track,omitempty"`
+	Client       ClientConfig          `yaml:"client,omitempty" json:"client,omitempty"`
+	Hosts        map[string]HostConfig `yaml:"hosts,omitempty" json:"hosts,omitempty"`
+	Users        map[string]User       `yaml:"users,omitempty" json:"users,omitempty"`
+	Redis        Redis                 `yaml:"redis,omitempty" json:"redis,omitempty"`
+	Maria        Maria                 `yaml:"db,omitempty" json:"db,omitempty"`
+	Limits       model.Limits          `yaml:"limits,omitempty" json:"limits,omitempty"`
+	Safety       model.Safety          `yaml:"safety,omitempty" json:"safety,omitempty"`
+	Backups      model.BackupConfig    `yaml:"backups,omitempty" json:"backups,omitempty"`
+	authMu       sync.Mutex
+	runtimeToken string
+	path         string // loaded from
 }
 
 func (c *Config) UserNames() []string {
@@ -121,10 +118,7 @@ func (c *Config) expand() {
 			}
 		}
 		h = os.ExpandEnv(h)
-		if !strings.HasSuffix(h, string(os.PathSeparator)) {
-			h += string(os.PathSeparator)
-		}
-		u.Home = h
+		u.Home = ensureTrailingPathSeparator(h)
 		c.Users[k] = u
 	}
 }
@@ -156,40 +150,35 @@ func (c *Config) validateMaria() error {
 }
 
 func (c *Config) Validate() error {
+	c.applyDefaults()
 	if c.ServerURL == "" {
 		return errors.New("server_url is required")
 	}
 	if c.Users == nil || len(c.Users) == 0 {
 		return errors.New("at least one user must be configured")
 	}
-	if c.Storage.Mode != "" {
-		c.StorageDriver = c.Storage.Mode
-	}
-	if c.StorageDriver == "" {
-		c.StorageDriver = "flatfile"
-	}
-	c.StorageDriver = canonicalStorageMode(c.StorageDriver)
-	switch c.StorageDriver {
-	case "flatfile", "redis", "mariadb-primary", "flatfile-with-mariadb-backup", "redis-mem":
+	mode := c.StorageMode()
+	switch mode {
+	case "flatfile", "redis", "mariadb", "flatfile-with-mariadb-backup", "redis-mem":
 	default:
-		return errors.New("unsupported storage mode: " + c.StorageDriver)
+		return errors.New("unsupported storage mode: " + mode)
 	}
-	if c.StorageDriver == "redis" {
+	if mode == "redis" {
 		if err := c.validateRedis(); err != nil {
 			return err
 		}
 	}
-	if c.StorageDriver == "mariadb-primary" || c.StorageDriver == "flatfile-with-mariadb-backup" {
+	if mode == "mariadb" || mode == "flatfile-with-mariadb-backup" {
 		if err := c.validateMaria(); err != nil {
 			return err
 		}
 	}
-	c.Storage.Mode = c.StorageDriver
+	c.SetStorageMode(mode)
 
 	// validate tracking patterns (global + per-user effective lists)
 	globalTrack := c.GlobalTrack
 	if len(globalTrack) == 0 {
-		globalTrack = buildTrackEntryList(DefaultTrack)
+		globalTrack = DefaultTrackEntries()
 	}
 	if err := validateTrackList(globalTrack, "global track list"); err != nil {
 		return err
@@ -207,12 +196,32 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-func canonicalStorageMode(mode string) string {
+func (c *Config) applyDefaults() {
+	if c.ServerURL == "" {
+		c.ServerURL = DefaultServerURL
+	}
+	if c.Storage.Mode == "" {
+		c.Storage.Mode = DefaultStorageMode
+	}
+	if c.Client.Hostname == "" {
+		c.Client.Hostname = "auto"
+	}
+}
+
+func (c *Config) StorageMode() string {
+	return CanonicalStorageMode(c.Storage.Mode)
+}
+
+func (c *Config) SetStorageMode(mode string) {
+	c.Storage.Mode = CanonicalStorageMode(mode)
+}
+
+func CanonicalStorageMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "", "disk", "flatfile":
+	case "", "flatfile":
 		return "flatfile"
-	case "maria", "mariadb", "mysql", "mariadb-primary":
-		return "mariadb-primary"
+	case "mariadb":
+		return "mariadb"
 	default:
 		return strings.ToLower(strings.TrimSpace(mode))
 	}
@@ -224,14 +233,15 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	var c Config
-	if err := yaml.Unmarshal(b, &c); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(&c); err != nil {
 		return nil, err
 	}
 	c.path = path
 	if c.Users == nil {
 		c.Users = map[string]User{}
 	}
-	c.migrateLegacyIncludes()
 	c.normalizeTracks()
 	c.expand()
 	return &c, nil
@@ -252,21 +262,6 @@ func Save(c *Config, path string) error {
 		return err
 	}
 	return os.WriteFile(path, b, fs.FileMode(0o600))
-}
-
-func (c *Config) migrateLegacyIncludes() {
-	// merge legacy include keys into track lists for backwards compatibility
-	if len(c.LegacyTrack) > 0 {
-		c.GlobalTrack = append(c.GlobalTrack, buildTrackEntryList(c.LegacyTrack)...)
-	}
-	c.LegacyTrack = nil
-	for name, u := range c.Users {
-		if len(u.LegacyTrack) > 0 {
-			u.Track = append(u.Track, buildTrackEntryList(u.LegacyTrack)...)
-		}
-		u.LegacyTrack = nil
-		c.Users[name] = u
-	}
 }
 
 func (c *Config) normalizeTracks() {

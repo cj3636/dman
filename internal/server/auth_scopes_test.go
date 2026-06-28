@@ -16,7 +16,7 @@ func TestScopedTokenAllowsOnlyConfiguredScopes(t *testing.T) {
 	cfg := &config.Config{
 		ServerURL: "http://x",
 		Users:     map[string]config.User{"u": {Home: t.TempDir() + "/"}},
-		Auth: config.AuthConfig{Tokens: []config.AuthToken{{
+		Auth: config.AuthConfig{Tokens: []config.ClientToken{{
 			ClientID: "client-a",
 			TokenID:  "read-token",
 			Hash:     auth.HashToken("read-secret"),
@@ -54,11 +54,11 @@ func TestScopedTokenAllowsOnlyConfiguredScopes(t *testing.T) {
 	}
 }
 
-func TestLegacyTokenStillAllowsAllScopes(t *testing.T) {
+func TestSharedCredentialTokenAllowsAllScopes(t *testing.T) {
 	cfg := &config.Config{
-		ServerURL: "http://x",
-		AuthToken: "legacy-secret",
-		Users:     map[string]config.User{"u": {Home: t.TempDir() + "/"}},
+		ServerURL:  "http://x",
+		Credential: config.LiteralCredential("shared-secret"),
+		Users:      map[string]config.User{"u": {Home: t.TempDir() + "/"}},
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("validate: %v", err)
@@ -69,13 +69,13 @@ func TestLegacyTokenStillAllowsAllScopes(t *testing.T) {
 	defer ts.Close()
 
 	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/upload?user=u&path=file.txt", strings.NewReader("x"))
-	req.Header.Set("Authorization", "Bearer legacy-secret")
+	req.Header.Set("Authorization", "Bearer shared-secret")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("upload with legacy token = %d, want 204", resp.StatusCode)
+		t.Fatalf("upload with shared token = %d, want 204", resp.StatusCode)
 	}
 }

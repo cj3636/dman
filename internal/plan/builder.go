@@ -48,7 +48,7 @@ func BuildPlan(operation string, changes []model.Change) *model.OperationPlan {
 				plan.BytesTransferred += ch.ServerSize
 			}
 		case model.ChangeDelete:
-			if operation == "publish" || operation == "prune" {
+			if operation == "publish" || operation == "publish+prune" || operation == "prune" {
 				plan.FilesToDelete = append(plan.FilesToDelete, model.FileAction{
 					User: ch.User,
 					Path: ch.Path,

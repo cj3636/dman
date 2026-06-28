@@ -16,11 +16,8 @@ import (
 	"git.tyss.io/cj3636/dman/pkg/model"
 )
 
-type cfgUsers interface{ UsersList() []model.UserSpec }
-
-func compareHandler(store storage.Backend, cmp Comparator, cfg cfgUsers, logger *logx.Logger) http.HandlerFunc {
+func compareHandler(store storage.Backend, cmp Comparator, logger *logx.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_ = cfg // reserved for future use (e.g., validation)
 		var req model.CompareRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -147,9 +144,8 @@ func publishHandler(store storage.Backend, meta *Meta, logger *logx.Logger) http
 
 // installHandler accepts a CompareRequest JSON body and returns a tar containing the
 // files that should be installed locally (ChangeDelete or ChangeModify).
-func installHandler(store storage.Backend, cmp Comparator, cfg cfgUsers, meta *Meta, logger *logx.Logger) http.HandlerFunc {
+func installHandler(store storage.Backend, cmp Comparator, meta *Meta, logger *logx.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_ = cfg
 		var req model.CompareRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), 400)

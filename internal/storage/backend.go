@@ -24,15 +24,15 @@ type NamedBackend interface {
 // NewBackend constructs a storage backend based on configuration.
 // root is the data directory base for flat-file storage.
 func NewBackend(cfg *config.Config, root string) (Backend, error) {
-	driver := cfg.StorageDriver
+	driver := cfg.StorageMode()
 	switch driver {
-	case "", "disk", "flatfile":
+	case "flatfile":
 		return New(root)
 	case "redis":
 		return NewRedisBackend(cfg)
 	case "redis-mem":
 		return NewRedisMemBackend(root)
-	case "maria", "mariadb", "mysql", "mariadb-primary":
+	case "mariadb":
 		return NewMariaBackend(cfg)
 	case "flatfile-with-mariadb-backup":
 		primary, err := New(root)

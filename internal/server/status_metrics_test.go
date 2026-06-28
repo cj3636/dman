@@ -15,7 +15,7 @@ import (
 )
 
 func TestStatusMetricsAfterPublish(t *testing.T) {
-	cfg := &config.Config{AuthToken: "tok", Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
+	cfg := &config.Config{Credential: config.LiteralCredential("tok"), Users: map[string]config.User{"u": {Home: t.TempDir() + "/"}}}
 	store, _ := storage.New(t.TempDir())
 	meta, _ := loadMeta(t.TempDir())
 	logger := logx.New()

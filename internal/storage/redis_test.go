@@ -15,7 +15,7 @@ func TestRedisBackendIntegrationOptional(t *testing.T) {
 	if addr == "" {
 		t.Skip("DMAN_TEST_REDIS_ADDR not set; skipping Redis integration test")
 	}
-	cfg := &config.Config{ServerURL: "http://x", StorageDriver: "redis", Users: map[string]config.User{"u": {Home: "/h/"}}, Redis: config.Redis{Addr: addr}}
+	cfg := &config.Config{ServerURL: "http://x", Storage: config.StorageConfig{Mode: "redis"}, Users: map[string]config.User{"u": {Home: "/h/"}}, Redis: config.Redis{Addr: addr}}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("validate: %v", err)
 	}

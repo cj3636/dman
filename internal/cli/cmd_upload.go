@@ -13,14 +13,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var uploadDryRun bool
-var uploadVerbose bool
 var uploadJSON bool
 var uploadAllowLargeDelta bool
 
 func init() {
-	uploadCmd.Flags().BoolVar(&uploadDryRun, "dry-run", false, "plan operation without executing")
-	uploadCmd.Flags().BoolVar(&uploadVerbose, "verbose", false, "show detailed plan actions")
 	uploadCmd.Flags().BoolVar(&uploadJSON, "json", false, "output JSON summary")
 	uploadCmd.Flags().BoolVar(&uploadAllowLargeDelta, "allow-large-delta", false, "override safety warnings for large changes")
 }
@@ -68,8 +64,8 @@ var uploadCmd = &cobra.Command{
 			p.AddError(safetyRes.Reason)
 		}
 
-		if uploadDryRun {
-			plan.PrintPlan(p, uploadJSON, uploadVerbose)
+		if operationDryRun {
+			plan.PrintPlan(p, uploadJSON, operationVerbose)
 			return nil
 		}
 
@@ -80,7 +76,7 @@ var uploadCmd = &cobra.Command{
 			return fmt.Errorf("operation refused by safety checks: %s (use --allow-large-delta to override)", safetyRes.Reason)
 		}
 
-		client := transfer.New(c.ServerURL, c.AuthTokenValue())
+		client := transfer.New(c.ServerURL, c.BearerToken())
 
 		timeoutDuration := 30 * time.Second
 		if c.Limits.Enabled && c.Limits.MaxOperationDuration > 0 {

@@ -12,11 +12,11 @@ type Limits struct {
 }
 
 type SafetyThresholds struct {
-	MaxChangePercentage   float64 `yaml:"max_change_percentage" json:"max_change_percentage"`
-	MaxDeletePercentage   float64 `yaml:"max_delete_percentage" json:"max_delete_percentage"`
-	MaxBytesChangePercent float64 `yaml:"max_bytes_change_percent" json:"max_bytes_change_percent"`
-	MaxIndividualFileSize int64   `yaml:"max_individual_file_size" json:"max_individual_file_size"`
-	MaxTotalTransferSize  int64   `yaml:"max_total_transfer_size" json:"max_total_transfer_size"`
+	MaxChangePercentage   float64 `yaml:"max_change_percentage,omitempty" json:"max_change_percentage,omitempty"`
+	MaxDeletePercentage   float64 `yaml:"max_delete_percentage,omitempty" json:"max_delete_percentage,omitempty"`
+	MaxBytesChangePercent float64 `yaml:"max_bytes_change_percent,omitempty" json:"max_bytes_change_percent,omitempty"`
+	MaxIndividualFileSize int64   `yaml:"max_individual_file_size,omitempty" json:"max_individual_file_size,omitempty"`
+	MaxTotalTransferSize  int64   `yaml:"max_total_transfer_size,omitempty" json:"max_total_transfer_size,omitempty"`
 }
 
 type Safety struct {

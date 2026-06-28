@@ -26,7 +26,7 @@ const (
 
 type mariaBackend struct{ db *sql.DB }
 
-func (m *mariaBackend) BackendName() string { return "mariadb-primary" }
+func (m *mariaBackend) BackendName() string { return "mariadb" }
 
 func (m *mariaBackend) retry(ctx context.Context, op string, fn func() error) error {
 	var err error

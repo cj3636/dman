@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"git.tyss.io/cj3636/dman/internal/config"
@@ -28,12 +27,11 @@ var storageMigrateCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		from := normalizeStorageMode(args[0])
-		to := normalizeStorageMode(args[1])
+		from := config.CanonicalStorageMode(args[0])
+		to := config.CanonicalStorageMode(args[1])
 		if !validMigration(from, to) {
 			return fmt.Errorf("unsupported migration %s -> %s", from, to)
 		}
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
 		noBackup, _ := cmd.Flags().GetBool("no-backup")
 		src, err := backendForMode(c, from)
 		if err != nil {
@@ -47,7 +45,7 @@ var storageMigrateCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if dryRun {
+		if operationDryRun {
 			fmt.Fprintf(cmd.OutOrStdout(), "would migrate %d file(s) from %s to %s\n", len(files), from, to)
 			return nil
 		}
@@ -90,7 +88,7 @@ var storageEnableMariaBackupCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		mirror, err := backendForMode(c, "mariadb-primary")
+		mirror, err := backendForMode(c, "mariadb")
 		if err != nil {
 			return err
 		}
@@ -139,7 +137,7 @@ var storageStatusCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		mode := normalizeStorageMode(c.StorageDriver)
+		mode := c.StorageMode()
 		fmt.Fprintf(cmd.OutOrStdout(), "mode: %s\n", mode)
 		if mode == "flatfile-with-mariadb-backup" {
 			verify, err := verifyFlatfileMaria(c)
@@ -161,7 +159,7 @@ var storageVerifyCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		mode := normalizeStorageMode(c.StorageDriver)
+		mode := c.StorageMode()
 		var report storage.VerifyReport
 		if mode == "flatfile-with-mariadb-backup" {
 			report, err = verifyFlatfileMaria(c)
@@ -200,14 +198,14 @@ var storageExportFlatfileCmd = &cobra.Command{
 		}
 		from, _ := cmd.Flags().GetString("from")
 		if from == "" {
-			from = "mariadb-primary"
+			from = "mariadb"
 		}
 		user, _ := cmd.Flags().GetString("user")
 		filter := storage.CopyFilter(nil)
 		if user != "" {
 			filter = func(u, rel string) bool { return u == user }
 		}
-		src, err := backendForMode(c, normalizeStorageMode(from))
+		src, err := backendForMode(c, config.CanonicalStorageMode(from))
 		if err != nil {
 			return err
 		}
@@ -221,7 +219,6 @@ var storageExportFlatfileCmd = &cobra.Command{
 }
 
 func init() {
-	storageMigrateCmd.Flags().Bool("dry-run", false, "plan migration without copying or switching mode")
 	storageMigrateCmd.Flags().Bool("no-backup", false, "skip pre-migration flat-file export")
 	storageVerifyCmd.Flags().Bool("json", false, "output JSON")
 	storageExportFlatfileCmd.Flags().String("from", "", "source mode, defaults to MariaDB when configured")
@@ -231,32 +228,19 @@ func init() {
 
 func backendForMode(c *config.Config, mode string) (storage.Backend, error) {
 	cc := &config.Config{
-		StorageDriver: mode,
-		Storage:       config.StorageConfig{Mode: mode},
-		Redis:         c.Redis,
-		Maria:         c.Maria,
+		Storage: config.StorageConfig{Mode: mode},
+		Redis:   c.Redis,
+		Maria:   c.Maria,
 	}
 	return storage.NewBackend(cc, storageRoot)
 }
 
-func normalizeStorageMode(mode string) string {
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "", "disk", "flatfile":
-		return "flatfile"
-	case "maria", "mariadb", "mysql", "mariadb-primary":
-		return "mariadb-primary"
-	default:
-		return strings.ToLower(strings.TrimSpace(mode))
-	}
-}
-
 func validMigration(from, to string) bool {
-	return (from == "flatfile" && to == "mariadb-primary") || (from == "mariadb-primary" && to == "flatfile")
+	return (from == "flatfile" && to == "mariadb") || (from == "mariadb" && to == "flatfile")
 }
 
 func setStorageMode(c *config.Config, mode string) {
-	c.StorageDriver = mode
-	c.Storage.Mode = mode
+	c.SetStorageMode(mode)
 }
 
 func verifyFlatfileMaria(c *config.Config) (storage.VerifyReport, error) {
@@ -264,7 +248,7 @@ func verifyFlatfileMaria(c *config.Config) (storage.VerifyReport, error) {
 	if err != nil {
 		return storage.VerifyReport{}, err
 	}
-	maria, err := backendForMode(c, "mariadb-primary")
+	maria, err := backendForMode(c, "mariadb")
 	if err != nil {
 		return storage.VerifyReport{}, err
 	}

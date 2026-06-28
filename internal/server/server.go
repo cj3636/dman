@@ -53,9 +53,9 @@ func newHandler(cfg *config.Config, store storage.Backend, meta *Meta, logger *l
 	restoreAuth := auth.Scoped(cfg, "restore")
 
 	r.Group(func(pr chi.Router) {
-		pr.With(readAuth).Post("/compare", compareHandler(store, cmp, cfg, logger))
+		pr.With(readAuth).Post("/compare", compareHandler(store, cmp, logger))
 		pr.With(publishAuth).Post("/publish", publishHandler(store, meta, logger))
-		pr.With(installAuth).Post("/install", installHandler(store, cmp, cfg, meta, logger))
+		pr.With(installAuth).Post("/install", installHandler(store, cmp, meta, logger))
 		pr.With(deleteAuth).Post("/prune", pruneHandler(store, logger))
 		pr.With(publishAuth).Put("/upload", uploadHandler(store, logger))
 		pr.With(readAuth).Get("/download", downloadHandler(store, logger))

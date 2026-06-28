@@ -10,11 +10,11 @@ import (
 
 func TestConfigLintCommand(t *testing.T) {
 	cfg = &config.Config{
-		AuthToken:     "t",
-		ServerURL:     "http://localhost:3626",
-		StorageDriver: "disk",
+		Credential: config.LiteralCredential("t"),
+		ServerURL:  "http://localhost:3626",
+		Storage:    config.StorageConfig{Mode: "flatfile"},
 		Users: map[string]config.User{
-			"alice": {Home: "/home/alice/", Track: config.BuildTrackEntryListForInit([]string{"docs/", "!docs/config.yaml"})},
+			"alice": {Home: "/home/alice/", Track: config.TrackEntries([]string{"docs/", "!docs/config.yaml"})},
 			"bob":   {Home: "/home/bob/"},
 		},
 	}

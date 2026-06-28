@@ -11,7 +11,7 @@ import (
 )
 
 func addAuthHeader(req *http.Request, c *config.Config) {
-	if tok := c.AuthTokenValue(); tok != "" {
+	if tok := c.BearerToken(); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 }

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"git.tyss.io/cj3636/dman/internal/config"
 	"git.tyss.io/cj3636/dman/internal/logx"
 	"git.tyss.io/cj3636/dman/internal/server"
 	"github.com/spf13/cobra"
@@ -24,7 +25,7 @@ var serveCmd = &cobra.Command{
 		}
 		addr := serveAddr
 		if addr == "" {
-			addr = ":7099"
+			addr = config.DefaultListenAddr
 		}
 		logger := logx.NewWithLevel(logLevel)
 		srv, err := server.New(addr, c, logger)
@@ -47,4 +48,6 @@ var serveCmd = &cobra.Command{
 	},
 }
 
-func init() { serveCmd.Flags().StringVar(&serveAddr, "addr", ":7099", "listen address") }
+func init() {
+	serveCmd.Flags().StringVar(&serveAddr, "addr", config.DefaultListenAddr, "listen address")
+}

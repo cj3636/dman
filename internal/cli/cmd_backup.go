@@ -158,21 +158,10 @@ var backupInspectCmd = &cobra.Command{
 	},
 }
 
-var backupPruneCmd = &cobra.Command{
-	Use:   "prune",
-	Short: "Prune old backups",
-	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("Not implemented yet")
-		return nil
-	},
-}
-
 func init() {
 	backupDeleteCmd.Flags().Bool("force", false, "Force delete final backup")
-	backupRestoreCmd.Flags().Bool("dry-run", false, "Plan operation without executing")
-	backupRestoreCmd.Flags().Bool("verbose", false, "Show detailed actions")
 	backupRestoreCmd.Flags().Bool("no-backup", false, "Disable pre-restore backup")
-	backupCmd.AddCommand(backupListCmd, backupCreateCmd, backupDeleteCmd, backupInspectCmd, backupPruneCmd, backupRestoreCmd)
+	backupCmd.AddCommand(backupListCmd, backupCreateCmd, backupDeleteCmd, backupInspectCmd, backupRestoreCmd)
 }
 
 var backupRestoreCmd = &cobra.Command{
@@ -185,13 +174,11 @@ var backupRestoreCmd = &cobra.Command{
 			return err
 		}
 
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-		verbose, _ := cmd.Flags().GetBool("verbose")
 		noBackup, _ := cmd.Flags().GetBool("no-backup")
 
 		id := args[0]
 
-		reqBody := fmt.Sprintf(`{"dry_run": %v, "pre_backup": %v}`, dryRun, !noBackup)
+		reqBody := fmt.Sprintf(`{"dry_run": %v, "pre_backup": %v}`, operationDryRun, !noBackup)
 		req, _ := http.NewRequest("POST", c.ServerURL+"/backups/"+id+"/restore", bytes.NewReader([]byte(reqBody)))
 		req.Header.Set("Content-Type", "application/json")
 		addAuthHeader(req, c)
@@ -210,9 +197,9 @@ var backupRestoreCmd = &cobra.Command{
 			return err
 		}
 
-		plan.PrintPlan(&p, false, verbose)
+		plan.PrintPlan(&p, false, operationVerbose)
 
-		if !dryRun {
+		if !operationDryRun {
 			fmt.Printf("Restore of %s completed successfully.\n", id)
 		}
 		return nil

@@ -8,20 +8,31 @@ import (
 
 func TestResolveAuthTokenPrecedence(t *testing.T) {
 	t.Setenv("DMAN_AUTH_TOKEN", "from-env")
-	c := &Config{AuthToken: "embedded", Credential: "env:OTHER_TOKEN"}
+	c := &Config{Credential: "env:OTHER_TOKEN"}
 	if err := c.ResolveAuthToken("from-flag"); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.AuthTokenValue(); got != "from-flag" {
+	if got := c.BearerToken(); got != "from-flag" {
 		t.Fatalf("token = %q, want flag override", got)
 	}
 
-	c = &Config{AuthToken: "embedded", Credential: "env:OTHER_TOKEN"}
+	c = &Config{Credential: "env:OTHER_TOKEN"}
 	if err := c.ResolveAuthToken(""); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.AuthTokenValue(); got != "from-env" {
+	if got := c.BearerToken(); got != "from-env" {
 		t.Fatalf("token = %q, want env override", got)
+	}
+}
+
+func TestResolveAuthTokenUsesConfiguredCredential(t *testing.T) {
+	t.Setenv("OTHER_TOKEN", "configured")
+	c := &Config{Credential: "env:OTHER_TOKEN"}
+	if err := c.ResolveAuthToken(""); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.BearerToken(); got != "configured" {
+		t.Fatalf("token = %q, want configured credential", got)
 	}
 }
 

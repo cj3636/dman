@@ -8,7 +8,7 @@ import (
 )
 
 func TestRedisMemBackend(t *testing.T) {
-	cfg := &config.Config{StorageDriver: "redis-mem"}
+	cfg := &config.Config{Storage: config.StorageConfig{Mode: "redis-mem"}}
 	b, err := NewBackend(cfg, t.TempDir())
 	if err != nil {
 		t.Fatalf("new redis-mem backend: %v", err)
@@ -42,7 +42,7 @@ func TestRedisMemBackend(t *testing.T) {
 }
 
 func TestMariaBackendRequiresConfiguration(t *testing.T) {
-	cfg := &config.Config{StorageDriver: "mariadb"}
+	cfg := &config.Config{Storage: config.StorageConfig{Mode: "mariadb"}}
 	b, err := NewBackend(cfg, t.TempDir())
 	if err == nil {
 		t.Fatalf("expected MariaDB configuration error, got backend %#v", b)
