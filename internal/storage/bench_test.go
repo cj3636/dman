@@ -33,7 +33,7 @@ func BenchmarkSaveRedisMem(b *testing.B) {
 	benchmarkBackend(b, cfg)
 }
 
-func BenchmarkSaveRedisRealOptional(b *testing.B) {
+func BenchmarkSaveRedisOptional(b *testing.B) {
 	addr := os.Getenv("DMAN_BENCH_REDIS_ADDR")
 	if addr == "" {
 		b.Skip("DMAN_BENCH_REDIS_ADDR not set")

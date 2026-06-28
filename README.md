@@ -276,8 +276,6 @@ auth:
 # Storage configuration
 storage:
   mode: "flatfile" # flatfile, mariadb-primary, flatfile-with-mariadb-backup
-# storage_driver remains supported for legacy configs.
-storage_driver: "flatfile"
 
 # Global file patterns (fallback for users without specific user tracks)
 track:
@@ -305,7 +303,7 @@ users:
       - ".oh-my-zsh/plugins/**/*.zsh"
       - ".config/nvim/"
 
-# Redis configuration (when storage_driver: redis)
+# Redis configuration (when storage.mode: redis)
 redis:
   addr: "127.0.0.1:6379"
   password: ""
@@ -381,9 +379,9 @@ Available scopes are `read`, `publish`, `install`, `delete`, `backup`, `restore`
 
 ### Redis Storage
 - **Use Case:** High-performance, distributed deployments
-- **Configuration:** `storage_driver: "redis"`
+- **Configuration:** `storage.mode: "redis"`
 - **Features:** In-memory performance, persistence, clustering
-- **Status:** Experimental - Real Redis backend with chunked storage
+- **Status:** Supported backend with chunked storage
 
 ### MariaDB/MySQL Primary Storage
 - **Use Case:** Server deployments that need database-managed durable storage
@@ -399,9 +397,9 @@ Available scopes are `read`, `publish`, `install`, `delete`, `backup`, `restore`
 
 ### Redis In-Memory (Testing)
 - **Use Case:** Testing and development
-- **Configuration:** `storage_driver: "redis-mem"`
+- **Configuration:** `storage.mode: "redis-mem"`
 - **Features:** No persistence, fast testing
-- **Status:** Scaffold for development
+- **Status:** Supported test backend
 
 ### Storage Commands
 

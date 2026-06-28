@@ -13,7 +13,7 @@ import (
 func TestRedisBackendIntegrationOptional(t *testing.T) {
 	addr := os.Getenv("DMAN_TEST_REDIS_ADDR")
 	if addr == "" {
-		t.Skip("DMAN_TEST_REDIS_ADDR not set; skipping real redis test")
+		t.Skip("DMAN_TEST_REDIS_ADDR not set; skipping Redis integration test")
 	}
 	cfg := &config.Config{ServerURL: "http://x", StorageDriver: "redis", Users: map[string]config.User{"u": {Home: "/h/"}}, Redis: config.Redis{Addr: addr}}
 	if err := cfg.Validate(); err != nil {

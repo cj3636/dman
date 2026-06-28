@@ -509,7 +509,7 @@ Added a reusable storage backend contract test suite covering:
 * Concurrent writes
 * Failed invalid writes preserving existing data
 
-The suite runs locally against flat-file, redis-mem, and the legacy MariaDB scaffold. It also runs against real MariaDB when `DMAN_TEST_MARIA_*` environment variables are configured.
+The suite runs locally against flat-file and redis-mem. It also runs against MariaDB when `DMAN_TEST_MARIA_*` environment variables are configured.
 
 ## Step 16 — Implement MariaDB primary storage mode
 

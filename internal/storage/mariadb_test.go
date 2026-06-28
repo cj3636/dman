@@ -10,7 +10,7 @@ import (
 
 // Optional integration test for MariaDB; requires DMAN_TEST_MARIA_* environment variables.
 // DMAN_TEST_MARIA_ADDR (host:port) or DMAN_TEST_MARIA_SOCKET, DMAN_TEST_MARIA_DB, DMAN_TEST_MARIA_USER, DMAN_TEST_MARIA_PASS
-func TestMariaRealBackendOptional(t *testing.T) {
+func TestMariaBackendOptional(t *testing.T) {
 	addr := os.Getenv("DMAN_TEST_MARIA_ADDR")
 	socket := os.Getenv("DMAN_TEST_MARIA_SOCKET")
 	db := os.Getenv("DMAN_TEST_MARIA_DB")

@@ -21,7 +21,7 @@ type User struct {
 	LegacyTrack []string     `yaml:"include,omitempty" json:"-"`
 }
 
-// Redis configuration (optional when storage_driver != redis)
+// Redis configuration.
 type Redis struct {
 	Addr            string `yaml:"addr" json:"addr"` // host:port for TCP
 	Socket          string `yaml:"socket" json:"socket"`
@@ -34,7 +34,7 @@ type Redis struct {
 	TLSServerName   string `yaml:"tls_server_name" json:"tls_server_name"`
 }
 
-// MariaDB configuration (optional when storage_driver not in maria/mariadb/mysql)
+// MariaDB configuration.
 type Maria struct {
 	Addr            string `yaml:"addr" json:"addr"` // host:port
 	Socket          string `yaml:"socket" json:"socket"`
@@ -166,19 +166,20 @@ func (c *Config) Validate() error {
 		c.StorageDriver = c.Storage.Mode
 	}
 	if c.StorageDriver == "" {
-		c.StorageDriver = "disk"
+		c.StorageDriver = "flatfile"
 	}
+	c.StorageDriver = canonicalStorageMode(c.StorageDriver)
 	switch c.StorageDriver {
-	case "disk", "flatfile", "redis", "maria", "mariadb", "mysql", "mariadb-primary", "flatfile-with-mariadb-backup", "redis-mem":
+	case "flatfile", "redis", "mariadb-primary", "flatfile-with-mariadb-backup", "redis-mem":
 	default:
-		return errors.New("unsupported storage_driver: " + c.StorageDriver)
+		return errors.New("unsupported storage mode: " + c.StorageDriver)
 	}
 	if c.StorageDriver == "redis" {
 		if err := c.validateRedis(); err != nil {
 			return err
 		}
 	}
-	if c.StorageDriver == "maria" || c.StorageDriver == "mariadb" || c.StorageDriver == "mysql" || c.StorageDriver == "mariadb-primary" || c.StorageDriver == "flatfile-with-mariadb-backup" {
+	if c.StorageDriver == "mariadb-primary" || c.StorageDriver == "flatfile-with-mariadb-backup" {
 		if err := c.validateMaria(); err != nil {
 			return err
 		}
@@ -204,6 +205,17 @@ func (c *Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func canonicalStorageMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", "disk", "flatfile":
+		return "flatfile"
+	case "maria", "mariadb", "mysql", "mariadb-primary":
+		return "mariadb-primary"
+	default:
+		return strings.ToLower(strings.TrimSpace(mode))
+	}
 }
 
 func Load(path string) (*Config, error) {

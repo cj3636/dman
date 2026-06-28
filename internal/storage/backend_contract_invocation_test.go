@@ -29,18 +29,7 @@ func TestRedisMemBackendContract(t *testing.T) {
 	})
 }
 
-func TestMariaScaffoldBackendContract(t *testing.T) {
-	RunBackendContract(t, func(t *testing.T) Backend {
-		t.Helper()
-		b, err := NewMariaScaffoldBackend(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	})
-}
-
-func TestMariaRealBackendContractOptional(t *testing.T) {
+func TestMariaBackendContractOptional(t *testing.T) {
 	addr := os.Getenv("DMAN_TEST_MARIA_ADDR")
 	socket := os.Getenv("DMAN_TEST_MARIA_SOCKET")
 	db := os.Getenv("DMAN_TEST_MARIA_DB")

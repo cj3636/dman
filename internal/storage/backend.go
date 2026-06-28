@@ -22,7 +22,7 @@ type NamedBackend interface {
 }
 
 // NewBackend constructs a storage backend based on configuration.
-// root is the data directory base (used for disk & maria scaffolds; ignored for redis).
+// root is the data directory base for flat-file storage.
 func NewBackend(cfg *config.Config, root string) (Backend, error) {
 	driver := cfg.StorageDriver
 	switch driver {
@@ -33,13 +33,13 @@ func NewBackend(cfg *config.Config, root string) (Backend, error) {
 	case "redis-mem":
 		return NewRedisMemBackend(root)
 	case "maria", "mariadb", "mysql", "mariadb-primary":
-		return NewMariaRealBackend(cfg)
+		return NewMariaBackend(cfg)
 	case "flatfile-with-mariadb-backup":
 		primary, err := New(root)
 		if err != nil {
 			return nil, err
 		}
-		mirror, err := NewMariaRealBackend(cfg)
+		mirror, err := NewMariaBackend(cfg)
 		if err != nil {
 			return nil, err
 		}

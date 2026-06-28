@@ -4,8 +4,6 @@ server_url: http://localhost:3626
 credential: env:DMAN_AUTH_TOKEN
 storage:
   mode: flatfile
-# storage_driver is still supported for older configs; prefer storage.mode.
-storage_driver: flatfile
 
 # Server-side named tokens are stored as hashes. Create entries with:
 #   dman --config /etc/dman/dman.yaml token create server1 --scopes read,publish,install
@@ -66,7 +64,7 @@ users:
     home: /root/
     track: []
 
-# Redis connection options (used when storage_driver: redis)
+# Redis connection options (used when storage.mode: redis)
 redis:
   addr: 127.0.0.1:6379
   socket: ""
@@ -78,7 +76,7 @@ redis:
   tls_insecure_skip_verify: false
   tls_server_name: ""
 
-# MariaDB/MySQL options (used when storage_driver: maria/mariadb/mysql)
+# MariaDB/MySQL options (used when storage.mode uses MariaDB)
 db:
   addr: 127.0.0.1:3306
   socket: ""

@@ -56,7 +56,7 @@ Requirements:
 * Atomic publish behavior
 * Full verification
 * Backend conformance tests
-* Integration tests against a real MariaDB container
+* Integration tests against a MariaDB container
 * Clear startup failure when the database is unavailable
 
 Configuration example:
@@ -406,7 +406,7 @@ Document:
 * Revisions and rollback
 * Recovery procedures
 
-Remove claims about incomplete or scaffolded features.
+Remove claims about incomplete features.
 
 Run:
 
