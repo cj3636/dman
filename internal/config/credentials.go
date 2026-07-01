@@ -75,9 +75,9 @@ func ResolveCredential(ref string) (string, error) {
 		return strings.TrimSpace(string(b)), nil
 	case "literal", "dev":
 		return value, nil
-	case "gpg-agent":
+	case "gpg-agent", "gpg", "gpg2", "openpgp":
 		return gpgAgentCredential(value)
-	case "keyring", "ssh-keyring":
+	case "ssh-agent", "ssh", "ssh-keyring", "keyring":
 		return secretToolCredential(value)
 	default:
 		return "", fmt.Errorf("unsupported credential reference scheme %q", scheme)

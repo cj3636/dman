@@ -21,16 +21,30 @@ const (
 )
 
 var defaultTrack = []string{
+	".agent",
 	".bash_aliases",
 	".bashrc",
-	".config/glow/glow.yml",
+	".colors",
+	".dircolors",
 	".gitconfig",
+	".config/",
+	".nano/",
+	".nanoh/",
+	".nanorc",
+	".oh-my-zsh/",
 	".profile",
-	".ssh/config",
+	".ssh/",
+	".secrets",
+	".selected_editor",
 	".tmux.conf",
+	".trashrc",
 	".vimrc",
-	".zprofile",
+	".wakeonlan/",
+	".zshenv",
 	".zshrc",
+	".zprofile",
+	".zlogin",
+	".zlogout",
 }
 
 func DefaultTrack() []string {
