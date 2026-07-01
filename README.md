@@ -72,7 +72,11 @@ Valid storage modes are:
 
 The active schema uses `storage.mode`. Unknown config keys are rejected instead of migrated silently.
 
-See [docs/config.yaml](docs/config.yaml) for a fuller example.
+See [docs/config.yaml](docs/config.yaml) for a complete commented example. The same content is available from the CLI:
+
+```bash
+dman config example
+```
 
 ## Auth
 
@@ -122,6 +126,7 @@ Helpers:
 | `dman download <user> <path>` | Download one file |
 | `dman config lint` | Validate config and summarize effective tracking |
 | `dman config explain` | Show host/tag tracking resolution |
+| `dman config example` | Print a complete commented example config |
 | `dman token ...` | Manage scoped server tokens |
 | `dman storage ...` | Inspect or migrate server storage |
 | `dman backup ...` | Manage server backups |

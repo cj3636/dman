@@ -6,6 +6,7 @@ dtm
 dotman
 
 # Test files
+_scratch
 storage_test.json
 *.tmp
 *.log

@@ -96,7 +96,7 @@ func requireConfig() (*config.Config, error) {
 func commandRequiresConfig(cmd *cobra.Command) bool {
 	for c := cmd; c != nil; c = c.Parent() {
 		switch c.Name() {
-		case "init", "version", "help":
+		case "init", "version", "help", "example":
 			return false
 		}
 	}

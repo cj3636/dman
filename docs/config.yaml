@@ -1,57 +1,163 @@
 # dman configuration example.
 # This file uses the strict current schema. Unknown keys are rejected.
-
+# Set DMAN_AUTH_TOKEN before running commands that contact the server.
+# Base URL clients use to reach the dman API server.
 server_url: http://localhost:7099
+# Bearer token source. Prefer env: or file: references so secrets stay out of YAML.
 credential: env:DMAN_AUTH_TOKEN
-
+# Storage backend used by dman serve.
 storage:
+  # flatfile is the default. Other supported modes are redis, mariadb, and flatfile-with-mariadb-backup.
   mode: flatfile
-
+# Global file patterns tracked for every user unless that user defines their own track list.
 track:
+  - .agent
   - .bash_aliases
   - .bashrc
-  - .config/glow/glow.yml
+  - .colors
+  - .dircolors
   - .gitconfig
+  - .config/
+  - .nano/
+  - .nanoh/
+  - .nanorc
+  - .oh-my-zsh/
   - .profile
-  - .ssh/config
+  - .ssh/
+  - .secrets
+  - .selected_editor
   - .tmux.conf
+  - .trashrc
   - .vimrc
-  - .zprofile
+  - .wakeonlan/
+  - .zshenv
   - .zshrc
-
+  - .zprofile
+  - .zlogin
+  - .zlogout
+  - path: .config/nvim/**
+    # Track this path only on hosts with at least one matching tag.
+    tags:
+      any:
+        - workstation
+        - laptop
+  - '!.secrets' # Example exclusion pattern.
+# Users whose dotfiles should be published and installed.
 users:
   alice:
+    # Home directory for this logical user. Keep the trailing slash.
     home: /home/alice/
-
+    # Optional per-user override. Leave empty or omit to inherit the global track list.
+    track: []
+# Optional operation safety limits.
 safety:
+  # Safety checks warn or refuse unusually large changes.
   enabled: true
+  # Warning thresholds.
   warn:
     max_change_percentage: 25
     max_delete_percentage: 15
+    # 0 disables this threshold.
+    max_bytes_change_percent: 0
+    # Bytes. 0 disables this threshold.
+    max_individual_file_size: 0
+    # Bytes. 0 disables this threshold.
+    max_total_transfer_size: 0
+  # Hard refusal thresholds.
   refuse:
     max_change_percentage: 50
     max_delete_percentage: 30
-
-# Optional: named client tokens for server-side scoped access.
-# Generate entries with:
-#   dman --config /etc/dman/dman.yaml token create laptop --scopes read,publish,install
+    # 0 disables this threshold.
+    max_bytes_change_percent: 0
+    # Bytes. 0 disables this threshold.
+    max_individual_file_size: 0
+    # Bytes. 0 disables this threshold.
+    max_total_transfer_size: 0
+# Optional resource limits. Defaults are permissive for personal dotfiles.
+limits:
+  # Set true to enforce resource limits below.
+  enabled: false
+  # Bytes per file. 0 disables this limit.
+  max_file_size: 0
+  # Bytes per operation. 0 disables this limit.
+  max_transfer_size: 0
+  # Reserved for archive extraction checks. 0 disables this limit.
+  max_extracted_size: 0
+  # Maximum changed file count per operation. 0 disables this limit.
+  max_file_count: 0
+  # Maximum relative path length. 0 disables this limit.
+  max_path_length: 0
+  # Seconds before client operations time out. 0 uses command defaults.
+  max_operation_duration: 0
+  # Reserved for server-side concurrency limits. 0 disables this limit.
+  max_concurrent_operations: 0
+# Optional automatic server backup policy.
+backups:
+  # Set true to allow automatic pre-operation backups.
+  enabled: false
+  before_publish: false
+  before_install: false
+  before_prune: false
+  before_delete: false
+  before_restore: false
+  before_migration: false
+  before_import: false
+# Optional named client tokens for scoped server access.
 auth:
+  # Server-side scoped token hashes. Create entries with dman token create; do not hand-write token hashes unless you know the format.
   tokens: []
-
-# Optional: MariaDB backend. Set storage.mode to mariadb to use it.
+# Redis backend options. Used only when storage.mode is redis.
+redis:
+  # TCP address. Leave socket empty when using TCP.
+  addr: 127.0.0.1:6379
+  # Unix socket path. Mutually exclusive with addr.
+  socket: ""
+  username: ""
+  # Prefer a protected Redis deployment; this field is stored as plain YAML.
+  password: ""
+  db: 0
+  tls: false
+  # Optional CA certificate path.
+  tls_ca: ""
+  # Development only. Keep false in production.
+  tls_insecure_skip_verify: false
+  # Optional TLS server name override.
+  tls_server_name: ""
+# MariaDB/MySQL backend options. Used when storage.mode is mariadb or flatfile-with-mariadb-backup.
 db:
+  # TCP address. Leave socket empty when using TCP.
   addr: 127.0.0.1:3306
+  # Unix socket path. Mutually exclusive with addr.
   socket: ""
   db: dman
   user: dman
+  # Preferred MariaDB password source.
   credential: env:DMAN_DB_PASSWORD
+  # Plain YAML fallback. Prefer credential.
   password: ""
   tls: false
+  # Optional CA certificate path.
   tls_ca: ""
+  # Optional client certificate path.
   tls_cert: ""
+  # Optional client key path.
   tls_key: ""
+  # Development only. Keep false in production.
   tls_insecure_skip_verify: false
+  # Optional TLS server name override.
   tls_server_name: ""
-
+# Client identity for host/tag filtering.
 client:
+  # auto uses the OS hostname. Set a fixed value when host-based tags should be stable.
   hostname: auto
+# Optional logical host aliases and tags for conditional track entries.
+hosts:
+  workstation:
+    # Physical hostnames that map to this logical host.
+    aliases:
+      - alice-laptop
+      - alice-desktop
+    # Tags used by track entry conditions.
+    tags:
+      - linux
+      - workstation
