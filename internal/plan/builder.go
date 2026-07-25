@@ -9,64 +9,66 @@ import (
 )
 
 func BuildPlan(operation string, changes []model.Change) *model.OperationPlan {
-	plan := &model.OperationPlan{
+	p := &model.OperationPlan{
 		ID:        fmt.Sprintf("plan-%d", time.Now().UnixNano()),
 		Operation: operation,
 		CreatedAt: time.Now(),
 	}
 
+	publishOperation := operation == "publish" || operation == "publish+prune"
+	installOperation := operation == "install"
+	deleteOperation := operation == "publish+prune" || operation == "prune"
+
 	for _, ch := range changes {
 		switch ch.Type {
 		case model.ChangeAdd:
-			if operation == "publish" {
-				plan.FilesToCreate = append(plan.FilesToCreate, model.FileAction{
-					User: ch.User,
-					Path: ch.Path,
-					Size: ch.Size,
-					Hash: ch.Hash,
-				})
-				plan.BytesTransferred += ch.Size
-			} else if operation == "install" {
-				// local has it, server doesn't. Install doesn't do anything currently (unless prune is used)
+			if publishOperation {
+				action := model.FileAction{User: ch.User, Path: ch.Path, Size: ch.Size, Hash: ch.Hash}
+				p.FilesToCreate = append(p.FilesToCreate, action)
+				p.BytesTransferred += action.Size
+				p.TotalResultingSize += action.Size
 			}
+			// For install, the local-only file is intentionally left unchanged.
+
 		case model.ChangeModify:
-			if operation == "publish" {
-				plan.FilesToUpdate = append(plan.FilesToUpdate, model.FileAction{
-					User: ch.User,
-					Path: ch.Path,
-					Size: ch.Size,
-					Hash: ch.Hash,
-				})
-				plan.BytesTransferred += ch.Size
-			} else if operation == "install" {
-				plan.FilesToUpdate = append(plan.FilesToUpdate, model.FileAction{
-					User: ch.User,
-					Path: ch.Path,
-					Size: ch.ServerSize,
-					Hash: ch.ServerHash,
-				})
-				plan.BytesTransferred += ch.ServerSize
+			if publishOperation {
+				action := model.FileAction{User: ch.User, Path: ch.Path, Size: ch.Size, Hash: ch.Hash}
+				p.FilesToUpdate = append(p.FilesToUpdate, action)
+				p.BytesTransferred += action.Size
+				p.TotalResultingSize += action.Size
+			} else if installOperation {
+				action := model.FileAction{User: ch.User, Path: ch.Path, Size: ch.ServerSize, Hash: ch.ServerHash}
+				p.FilesToUpdate = append(p.FilesToUpdate, action)
+				p.BytesTransferred += action.Size
+				p.TotalResultingSize += action.Size
 			}
+
 		case model.ChangeDelete:
-			if operation == "publish" || operation == "publish+prune" || operation == "prune" {
-				plan.FilesToDelete = append(plan.FilesToDelete, model.FileAction{
+			if deleteOperation {
+				p.FilesToDelete = append(p.FilesToDelete, model.FileAction{
 					User: ch.User,
 					Path: ch.Path,
 					Size: ch.ServerSize,
 					Hash: ch.ServerHash,
 				})
-			} else if operation == "install" {
-				plan.FilesToCreate = append(plan.FilesToCreate, model.FileAction{
-					User: ch.User,
-					Path: ch.Path,
-					Size: ch.ServerSize,
-					Hash: ch.ServerHash,
-				})
-				plan.BytesTransferred += ch.ServerSize
+			} else if installOperation {
+				action := model.FileAction{User: ch.User, Path: ch.Path, Size: ch.ServerSize, Hash: ch.ServerHash}
+				p.FilesToCreate = append(p.FilesToCreate, action)
+				p.BytesTransferred += action.Size
+				p.TotalResultingSize += action.Size
 			}
+
+		case model.ChangeSame:
+			size, hash := ch.Size, ch.Hash
+			if installOperation {
+				size, hash = ch.ServerSize, ch.ServerHash
+			}
+			action := model.FileAction{User: ch.User, Path: ch.Path, Size: size, Hash: hash}
+			p.FilesUnchanged = append(p.FilesUnchanged, action)
+			p.TotalResultingSize += action.Size
 		}
 	}
-	return plan
+	return p
 }
 
 func PrintPlan(p *model.OperationPlan, jsonFormat bool, verbose bool) {
