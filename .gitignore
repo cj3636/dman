@@ -1,25 +1,12 @@
-# Build artifacts
+# Local build and analysis artifacts
+/.cache/
+/bin/
+/coverage.out
 *.exe
-bin
-dman
-dtm
-dotman
-
-# Test files
-storage_test.json
 *.tmp
 *.log
-*.out
-data/
-dtm
 
-# App
-data
-
-# Config
+# Local runtime state and credentials
+/data/
+/dman.yaml
 *.env
-*.yaml
-*.yml
-!docs/example.config.yaml
-!docs/example.env
-!docs/config.yaml

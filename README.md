@@ -1,564 +1,260 @@
 # dman
 
-[![pipeline status](https://git.tyss.io/cj3636/dman/badges/main/pipeline.svg?style=for-the-badge)](https://git.tyss.io/cj3636/dman/-/commits/main)
-[![coverage report](https://git.tyss.io/cj3636/dman/badges/main/coverage.svg?style=for-the-badge)](https://git.tyss.io/cj3636/dman/-/commits/main)
-[![Latest Release](https://git.tyss.io/cj3636/dman/-/badges/release.svg)](https://git.tyss.io/cj3636/dman/-/releases)
+`dman` synchronizes an explicit set of regular files between machines. A
+server owns one flat-file remote store; clients publish local files to it and
+install remote files from it.
 
-[![Go Report Card](https://goreportcard.com/badge/git.tyss.io/cj3636/dman?style=for-the-badge)](https://goreportcard.com/report/git.tyss.io/cj3636/dman)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/cj3636/dman?style=for-the-badge&logo=go)](https://golang.org/)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
+The application is intentionally narrow. It has one configuration format, one
+storage engine, one authentication path, and one operation planner shared by
+`publish` and `install`.
 
-**A high-performance, secure dotfile synchronization tool for LAN environments**
+## Build
 
-dman provides enterprise-grade dotfile management with a modern client-server architecture, supporting multiple storage backends, compression, atomic operations, and comprehensive observability.
+Go 1.24 or newer is required.
 
----
-
-## Table of Contents
-
-- [Features](#features)
-- [Quick Start](#quick-start)
-  - [End Users](#end-users)
-  - [Developers](#developers)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Configuration](#configuration)
-- [Storage Backends](#storage-backends)
-- [API Documentation](#api-documentation)
-- [Docker Deployment](#docker-deployment)
-- [Development](#development)
-- [CI/CD Pipeline](#cicd-pipeline)
-- [Contributing](#contributing)
-- [Security](#security)
-- [License](#license)
-
----
-
-## Features
-
-### Core Functionality
-- **Client-Server Architecture** - Centralized dotfile storage with multi-client access
-- **Atomic Operations** - Safe, transactional file operations with rollback capability
-- **Bulk Operations** - Efficient tar-based bulk publish/install with streaming
-- **Compression Support** - Optional gzip compression for bandwidth optimization
-- **Multi-Platform** - Native support for Linux, macOS, and Windows
-
-### Storage & Backends
-- **Multiple Storage Backends** - Disk, Redis, MariaDB/MySQL support
-- **Configurable Persistence** - Flexible storage configuration per environment
-- **Path Safety** - Built-in traversal protection and sanitization
-- **Metadata Tracking** - Comprehensive operation tracking and metrics
-
-### Security & Authentication
-- **Token-Based Authentication** - Secure Bearer token authentication
-- **Path Validation** - Robust input validation and sanitization
-- **Non-Root Containers** - Security-first Docker deployment
-- **Audit Logging** - Comprehensive operation logging
-
-### Operations & Monitoring
-- **Health & Status Endpoints** - Built-in monitoring and observability
-- **Metrics Collection** - In-memory metrics with persistence
-- **Structured Logging** - Configurable log levels and formatting
-- **Version Injection** - Build-time version and commit information
-
-### Advanced Features
-- **Delete Propagation** - Optional server-side file pruning
-- **Change Detection** - Smart diff algorithm with optional same-file reporting
-- **JSON Output** - Machine-readable output for automation
-- **Race Condition Safety** - Comprehensive concurrency protection
-
----
-
-## Quick Start
-
-### End Users
-
-#### 1. Installation
-
-**Download Binary:**
-```bash
-# Linux/macOS
-curl -L https://github.com/cj3636/dman/releases/latest/download/dman-linux-amd64.tar.gz | tar xz
-sudo mv dman /usr/local/bin/
-
-# Windows (PowerShell)
-Invoke-WebRequest -Uri "https://github.com/cj3636/dman/releases/latest/download/dman-windows-amd64.zip" -OutFile "dman.zip"
+```sh
+go build -o dman ./cmd/dman
 ```
 
-**Docker:**
-```bash
-docker pull cj3636/dman:latest
+Create a configuration from the generated example:
+
+```sh
+./dman config example > dman.yaml
+chmod 600 dman.yaml # Unix; protects config integrity and plaintext secrets
+./dman --config dman.yaml config lint
 ```
 
-#### 2. Server Setup
-
-**Initialize Configuration:**
-```bash
-dman init
-```
-
-**Edit Configuration (`dman.yaml`):**
-```yaml
-auth_token: "your-secure-token-here"
-server_url: "http://localhost:3626"
-storage_driver: "disk"
-users:
-  alice:
-    home: "/home/alice/"
-    track:
-      - ".bashrc"
-      - ".vimrc"
-      - ".gitconfig"
-      - ".ssh/config"
-  bob:
-    home: "/home/bob/"
-    track:
-      - ".zshrc"
-      - ".tmux.conf"
-```
-
-**Start Server:**
-```bash
-dman serve --addr :3626
-```
-
-#### 3. Client Operations
-
-**Compare Files:**
-```bash
-dman compare --show-same
-```
-
-**Publish Changes:**
-```bash
-dman publish --bulk --gzip
-```
-
-**Install Updates:**
-```bash
-dman install --bulk --gzip
-```
-
-**Check Status:**
-```bash
-dman status --json
-```
-
-### Developers
-
-#### 1. Environment Setup
-
-**Clone Repository:**
-```bash
-git clone https://git.tyss.io/cj3636/dman.git
-cd dman
-```
-
-**Install Dependencies:**
-```bash
-go mod download
-```
-
-**Run Tests:**
-```bash
-make test-race coverage
-```
-
-#### 2. Development Workflow
-
-**Local Development:**
-```bash
-# Start development environment
-docker compose up -d
-
-# Run local CI checks
-./scripts/ci-local.sh
-
-# Build and test
-make build
-./bin/dman version
-```
-
-**Code Quality:**
-```bash
-make fmt vet
-go install honnef.co/go/tools/cmd/staticcheck@latest
-staticcheck ./...
-```
-
----
-
-## Installation
-
-### Binary Releases
-
-Download pre-built binaries from [GitHub Releases](https://github.com/cj3636/dman/releases):
-
-| Platform | Architecture | Download |
-|----------|-------------|----------|
-| Linux | AMD64 | `dman-linux-amd64.tar.gz` |
-| Linux | ARM64 | `dman-linux-arm64.tar.gz` |
-| macOS | AMD64 | `dman-darwin-amd64.tar.gz` |
-| macOS | ARM64 | `dman-darwin-arm64.tar.gz` |
-| Windows | AMD64 | `dman-windows-amd64.zip` |
-| Windows | ARM64 | `dman-windows-arm64.zip` |
-
-### Docker Images
-
-```bash
-docker pull cj3636/dman:latest          # Latest stable
-docker pull cj3636/dman:v0.4.0          # Specific version
-docker pull cj3636/dman:main            # Development
-```
-
-### Build from Source
-
-**Prerequisites:**
-- Go 1.24 or later
-- Make
-
-**Build:**
-```bash
-git clone https://git.tyss.io/cj3636/dman.git
-cd dman
-make build
-```
-
----
-
-## Usage
-
-### Commands
-
-| Command | Description | Example |
-|---------|-------------|---------|
-| `init` | Initialize configuration | `dman init` |
-| `config lint` | Validate configuration and summarize tracking | `dman config lint --config docs/config.yaml` |
-| `serve` | Start server | `dman serve --addr :3626` |
-| `compare` | Compare local vs server | `dman compare --show-same --json` |
-| `publish` | Upload changes | `dman publish --bulk --gzip --prune` |
-| `install` | Download updates | `dman install --bulk --gzip` |
-| `upload` | Upload single file | `dman upload --user alice --path .vimrc` |
-| `download` | Download single file | `dman download --user alice --path .vimrc` |
-| `status` | Server status | `dman status --json` |
-| `login` | Authenticate client | `dman login --token TOKEN` |
-| `logout` | Clear authentication | `dman logout` |
-| `version` | Show version info | `dman version` |
-
-### Global Flags
-
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--config` | Configuration file path | `./dman.yaml` or `~/dman.yaml` |
-| `--log-level` | Log level (info/debug) | `info` |
-| `--verbose` | Enable verbose logging | `false` |
-
----
+The checked-in [configuration example](docs/config.yaml) is generated from the
+same definitions and defaults as the program.
 
 ## Configuration
 
-### Complete Configuration Example
+This is the complete schema. Unknown fields, duplicate keys, malformed values,
+and extra YAML documents are rejected.
 
 ```yaml
-# Authentication
-auth_token: "your-secure-token"
-server_url: "http://localhost:3626"
-
-# Storage configuration
-storage_driver: "disk"  # Options: disk, redis, maria/mariadb/mysql
-
-# Global file patterns (fallback for users without specific user tracks)
-track:
-  - ".bashrc"
-  - ".profile"
-  - ".gitconfig"
-  - "docs/"
-  - "!docs/config.yaml"
-
-# User-specific configurations
+server_url: http://127.0.0.1:7099
+listen: 127.0.0.1:7099
+data_dir: data
+token: env:DMAN_TOKEN
+timeout: 2m
+max_file_size: 268435456
+max_operation_size: 1073741824
 users:
   alice:
-    home: "/home/alice/"
-    track:
-      - ".bashrc"
-      - ".vimrc"
-      - ".gitconfig"
-      - ".ssh/config"
-      - ".tmux.conf"
-  
-  bob:
-    home: "/home/bob/"
-    track:
-      - ".zshrc"
-      - ".oh-my-zsh/plugins/**/*.zsh"
-      - ".config/nvim/"
-
-# Redis configuration (when storage_driver: redis)
-redis:
-  addr: "127.0.0.1:6379"
-  password: ""
-  db: 0
-  tls: false
-
-# MariaDB configuration (when storage_driver: maria/mariadb/mysql)
-db:
-  addr: "127.0.0.1:3306"
-  db: "dman"
-  user: "dman"
-  password: "password"
-  tls: false
+    home: /home/alice
+    paths:
+      - .bashrc
+      - .gitconfig
+      - .config/nvim/**
 ```
 
-**Notes on tracking and migration**
+Fields:
 
-- `track` entries support common shell globbing, including `**` for recursive directories, `?`, character classes, and brace
-  expansions (e.g., `configs/{dev,prod}.yaml`). Prefix an entry with `!` to exclude files or directories from tracking.
-- Each user inherits the global `track` list when their personal list is empty; the built-in defaults mirror `docs/config.yaml`.
-- Legacy configurations that used `include` are automatically migrated into `track` on load, but you should rename the key to
-  `track` for clarity and future compatibility.
-- Validate your configuration and view each user's effective include/exclude sets with `dman config lint --config <path>`.
+- `server_url`: client HTTP(S) endpoint. It may not contain credentials, a
+  query, fragment, or non-root path.
+- `listen`: server `host:port` address.
+- `data_dir`: server storage directory. Relative values resolve beside the
+  configuration file.
+- `token`: either a literal bearer token or exactly `env:NAME`.
+- `timeout`: positive timeout applied separately to the planning and execution
+  phases.
+- `max_file_size`: maximum bytes in one synchronized file; it cannot exceed
+  the canonical USTAR ceiling of 8,589,934,591 bytes.
+- `max_operation_size`: maximum encoded transfer size; it must be at least
+  2,560 bytes for the smallest canonical envelope and less than the maximum
+  signed 64-bit value.
+- `users`: logical user names shared by every machine. Each `home` may be
+  absolute, relative to the configuration, `~`, or beneath `~/`. `paths` are
+  portable slash-separated paths or `doublestar` glob patterns. Prefix a
+  pattern with `!` to exclude matches; at least one inclusion is required.
 
-### Environment Variables
+Defaults are applied only by `internal/config`. The CLI, server, and transfer
+packages do not carry their own copies.
 
-- `DMAN_VERIFY_WRITE=1` - Enable post-write hash verification
-- `DMAN_AUTH_TOKEN` - Override configuration auth token
-- `DMAN_SERVER_URL` - Override server URL
+### Authentication
 
----
-
-## Storage Backends
-
-### Disk Storage (Default)
-- **Use Case:** Single-server deployments, development
-- **Configuration:** `storage_driver: "disk"`
-- **Data Location:** `./data/` directory
-- **Status:** Stable
-
-### Redis Storage
-- **Use Case:** High-performance, distributed deployments
-- **Configuration:** `storage_driver: "redis"`
-- **Features:** In-memory performance, persistence, clustering
-- **Status:** Experimental - Real Redis backend with chunked storage
-
-### MariaDB/MySQL Storage
-- **Use Case:** Enterprise deployments, complex queries
-- **Configuration:** `storage_driver: "maria"`
-- **Features:** ACID compliance, backups, replication
-- **Status:** Scaffold - Currently delegates to disk storage
-
-### Redis In-Memory (Testing)
-- **Use Case:** Testing and development
-- **Configuration:** `storage_driver: "redis-mem"`
-- **Features:** No persistence, fast testing
-- **Status:** Scaffold for development
-
----
-
-## API Documentation
-
-### Endpoints
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/health` | No | Server health check |
-| GET | `/status` | Yes | Detailed server status |
-| POST | `/compare` | Yes | Compare file inventories |
-| POST | `/publish` | Yes | Bulk file upload (tar) |
-| POST | `/install` | Yes | Bulk file download (tar) |
-| POST | `/prune` | Yes | Delete server files |
-| PUT | `/upload` | Yes | Upload single file |
-| GET | `/download` | Yes | Download single file |
-
-### Response Examples
-
-**Health Check:**
-```json
-{
-  "ok": true,
-  "version": "v0.4.0",
-  "build_time": "2025-10-11T20:30:00Z",
-  "commit": "89f140f",
-  "server_time": "2025-10-11T20:35:00Z"
-}
-```
-
-**Status:**
-```json
-{
-  "files_total": 42,
-  "bytes_total": 123456,
-  "users": [
-    {
-      "user": "alice",
-      "files": 30,
-      "bytes": 90000
-    }
-  ],
-  "last_publish": "2025-10-11T20:30:00Z",
-  "last_install": "2025-10-11T20:32:00Z",
-  "metrics": {
-    "uptime": 1225877,
-    "publish_requests": 10,
-    "install_requests": 8
-  }
-}
-```
-
----
-
-## Docker Deployment
-
-### Single Container
-
-```bash
-docker run -d \
-  --name dman-server \
-  -p 3626:3626 \
-  -v dman_data:/app/data \
-  -v ./dman.yaml:/app/dman.yaml:ro \
-  cj3636/dman:latest serve --addr :3626
-```
-
-### Docker Compose
+For an environment-based token, set the same value for the server and clients:
 
 ```yaml
-services:
-  dman:
-    image: cj3636/dman:latest
-    ports:
-      - "3626:3626"
-    volumes:
-      - dman_data:/app/data
-      - ./dman.yaml:/app/dman.yaml:ro
-    environment:
-      - DMAN_VERIFY_WRITE=1
-    restart: unless-stopped
-
-volumes:
-  dman_data:
+token: env:DMAN_TOKEN
 ```
 
----
+```sh
+export DMAN_TOKEN='replace-with-a-long-random-secret'
+```
+
+A plaintext token is also supported:
+
+```yaml
+token: replace-with-a-long-random-secret
+```
+
+Environment references are preferred. On Unix, every configuration must be
+owned by the effective account (or root) and must not be group- or
+other-writable; an environment-token configuration may therefore be `0644`.
+A plaintext token additionally requires `0600` or stricter permissions. On
+Windows, restrict the file ACL to trusted administrators and the account
+running dman. Configuration files must be stable regular files, not symbolic
+links.
+
+The resolved token is used as an HTTP bearer token. Use HTTPS whenever traffic
+leaves a trusted host or private network; dman does not provide transport
+encryption itself.
+
+## Server
+
+Use the same user names and tracked path lists on the server and clients.
+
+```sh
+./dman --config dman.yaml serve
+```
+
+Remote files are stored below `data_dir/files/<user>/`. There are no database,
+Redis, MariaDB, archive, backup, or alternate-storage modes.
+
+## Publish
+
+`publish` treats local state as authoritative:
+
+```sh
+./dman --config dman.yaml publish
+./dman --config dman.yaml publish --dry-run --verbose
+./dman --config dman.yaml publish --yes
+```
+
+Without `--yes`, dman displays the plan ID and summary and asks before applying
+it. Execution consumes that exact in-memory plan; it does not rescan or
+reclassify files after approval. Every transferred source is reread against its
+planned size and SHA-256 digest, then the complete local preconditions are
+checked again before the server is contacted.
+
+## Install
+
+`install` treats remote state as authoritative:
+
+```sh
+./dman --config dman.yaml install
+./dman --config dman.yaml install --dry-run --verbose
+./dman --config dman.yaml install --yes
+```
+
+A missing local home is an empty destination for install, allowing first-time
+setup. A missing home is an error for publish so an unavailable mount cannot be
+mistaken for an intentional empty source.
+
+## File state and pruning
+
+The planner hashes every matched regular file and sorts by logical user and
+relative path. Classification is direction-aware:
+
+| Source | Destination | Result |
+|---|---|---|
+| present | absent | create |
+| present, different hash | present | update |
+| present, same hash | present | unchanged |
+| absent | present, without `--prune` | preserve |
+| absent | present, with `--prune` | delete |
+
+Publish compares local source to remote destination. Install reverses those
+roles. Deletion never occurs unless `--prune` is present. A prune that would
+delete files from a completely empty source is refused unless the displayed
+plan is explicitly approved with `--allow-empty-prune`.
+
+Permissions are deliberately not synchronized. Updates preserve the
+destination file's existing mode. Creates use owner-only `0600`, or `0400`
+when the source is read-only. This prevents a Windows store from turning a Unix
+`0600` secret into a world-readable `0666` file. Permission-only changes do not
+trigger a transfer.
+
+## Safety model
+
+- Logical users and relative paths are validated before joining filesystem
+  paths. Absolute paths, traversal, volume names, NULs, symlinks, and special
+  files are rejected.
+- Plans are canonical, deterministically ordered, and identified by a SHA-256
+  digest of their complete content.
+- Both source and destination states are preconditions. A change after planning
+  aborts the operation instead of overwriting unreviewed state.
+- Transfers carry the canonical plan and only its create/update bytes. Headers,
+  ordering, lengths, hashes, extra entries, trailing data, and size limits are
+  validated.
+- Writes stage in the destination directory, verify content, and commit through
+  atomic replacement. A failed in-process multi-file commit rolls back completed
+  mutations. If rollback cannot safely overwrite a concurrent edit, dman keeps
+  both that edit and a named recovery backup and returns an error.
+- Cancellation and malformed or interrupted transfers are errors. Staged files
+  are cleaned without reporting partial success; server snapshot remnants are
+  cleaned during startup.
+
+`--dry-run` performs the same inventory and planning work as an execution and
+prints the same authoritative plan. It intentionally performs no transfer. A
+later command invocation creates a new plan because either machine may have
+changed in the meantime.
+
+## Architecture
+
+- `internal/config`: the sole YAML schema, defaults, validation, generated
+  example, and token resolution.
+- `internal/inventory` and `internal/pathutil`: strict local inventory and safe
+  path/pattern handling.
+- `internal/plan`: deterministic direction-aware classifications and plan IDs.
+- `internal/syncer`: client-side plan creation and exact-plan execution.
+- `internal/transfer`: authenticated HTTP client and canonical verified archive
+  envelope.
+- `internal/server` and `internal/storage`: minimal API and one flat-file store.
+- `internal/atomicfs`: guarded staging, atomic replacement, and rollback.
+
+The API is private to matching dman versions; backwards compatibility and
+protocol migrations are deliberately not provided.
 
 ## Development
 
-### Prerequisites
-
-- Go 1.24+
-- Docker & Docker Compose
-- Make
-
-### Getting Started
-
-```bash
-# Clone repository
-git clone https://git.tyss.io/cj3636/dman.git
-cd dman
-
-# Install dependencies
-go mod download
-
-# Run tests
-make test test-race coverage
-
-# Build
-make build
-
-# Local development
-docker compose up -d
-./scripts/ci-local.sh
+```sh
+go fmt ./...
+go test ./...
+go test -race ./...
+go vet ./...
+staticcheck ./...
+go build ./cmd/dman
 ```
 
-### Testing
+Or run the repository checks:
 
-```bash
-# Unit tests
-make test
-
-# Race condition tests
-make test-race
-
-# Coverage analysis
-make coverage
-
-# Coverage threshold check
-make coverage-threshold
-
-# Local CI simulation
-./scripts/ci-local.sh
-
-# Benchmark tests
-go test -bench=. ./internal/storage/
+```sh
+make check
 ```
 
----
+The race build requires a working C compiler because Go's race detector uses
+CGO. The pinned Debian CI image includes that prerequisite.
 
-## CI/CD Pipeline
+## Known limits
 
-The project uses GitLab CI/CD with comprehensive testing and deployment:
-
-### Stages
-
-1. **Validate** - Format, lint, and module verification
-2. **Test** - Unit tests, race conditions, coverage analysis
-3. **Build** - Multi-architecture binary compilation
-4. **Security** - Security scanning and vulnerability detection
-5. **Package** - Docker images and release artifacts
-6. **Deploy** - Staging and production deployment
-
-### Coverage Requirements
-
-- Minimum 70% test coverage
-- Race condition testing
-- Property-based testing for core algorithms
-
-See [CI/CD Documentation](docs/CI-CD.md) for detailed pipeline information.
-
----
-
-## Contributing
-
-### Development Workflow
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Make your changes
-4. Add tests for new functionality
-5. Run the test suite (`make test test-race coverage`)
-6. Commit your changes (`git commit -m 'Add amazing feature'`)
-7. Push to the branch (`git push origin feature/amazing-feature`)
-8. Open a Pull Request
-
-### Code Standards
-
-- Follow Go best practices and idioms
-- Maintain test coverage above 70%
-- Include comprehensive documentation
-- Use structured logging
-- Handle errors gracefully
-
----
-
-## Security
-
-### Reporting Vulnerabilities
-
-Please report security vulnerabilities to [security@tyss.io](mailto:security@tyss.io).
-
-### Security Features
-
-- Bearer token authentication
-- Path traversal protection
-- Input validation and sanitization
-- Non-root container execution
-- Security scanning in CI/CD
-
----
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-**For questions, issues, or contributions, visit [git.tyss.io/cj3636/dman](https://git.tyss.io/cj3636/dman)**
+- Only regular files are synchronized; missing directories created by dman use
+- Path components beginning `.dman-stage-` or `.dman-backup-` are reserved for
+  transaction recovery and are never synchronized as user data.
+- A file-to-directory-tree transition such as `foo` to `foo/bar` is rejected as
+  one unsupported plan. Resolve that topology explicitly before synchronizing.
+- Ownership, executable bits, ACLs, extended attributes, and alternate data
+  streams are not synchronized. Atomic replacement may inherit ownership or ACL
+  metadata from the destination directory; use dman only with ordinary files
+  owned by the account running it.
+- One dman server process must own a `data_dir`. Operations are serialized in
+  that process, but there is no cross-process or distributed lock.
+- Multi-file commits are process-atomic for returned errors, not journaled or
+  guaranteed power-loss durable. A hard process or machine crash during the
+  commit window can leave a partially applied set and `.dman-backup-*`
+  recovery artifacts; they are excluded from inventories, but must be inspected
+  and recovered or removed manually.
+- A hard client crash can leave a mode-`0600` `.dman-publish-*` snapshot in the
+  operating-system temporary directory. Normal returns remove it; old remnants
+  may be deleted after confirming no dman client still uses them.
+- If the connection is lost after a publish commit but before its success
+  response arrives, the client cannot know whether the server committed. Build
+  a fresh plan to inspect remote state instead of blindly retrying the old plan.
+- Path components and complete file states are checked repeatedly, but portable
+  Go path APIs cannot eliminate every check/use race with another local writer.
+  Protect home and data-directory ancestors with operating-system permissions,
+  and do not run concurrent dman operations or other writers over scoped paths.
+- There is no built-in history or restore system. Source control or an external
+  backup remains the recovery mechanism for user mistakes in an approved prune.

@@ -1,32 +1,36 @@
 GO ?= go
+GOFILES := $(shell find cmd internal -type f -name '*.go')
 
 VERSION ?= dev
-COMMIT  ?= unknown
-BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+COMMIT ?= unknown
+BUILD_TIME ?= unknown
 LDFLAGS = -X git.tyss.io/cj3636/dman/internal/buildinfo.Version=$(VERSION) -X git.tyss.io/cj3636/dman/internal/buildinfo.Commit=$(COMMIT) -X git.tyss.io/cj3636/dman/internal/buildinfo.BuildTime=$(BUILD_TIME)
 
-.PHONY: build run test fmt vet test-race coverage
+.PHONY: build fmt check-fmt vet staticcheck test test-race coverage check
+
 build:
-	$(GO) build -ldflags "$(LDFLAGS)" -o bin/dman ./cmd/dman
-run: build
-	./bin/dman
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/dman ./cmd/dman
+
 fmt:
-	$(GO) fmt ./...
+	gofmt -w $(GOFILES)
+
+check-fmt:
+	@test -z "$$(gofmt -l $(GOFILES))"
+
 vet:
 	$(GO) vet ./...
+
+staticcheck:
+	staticcheck ./...
+
 test:
 	$(GO) test ./...
+
 test-race:
 	$(GO) test -race ./...
+
 coverage:
-	$(GO) test -coverprofile=coverage.out ./... && $(GO) tool cover -func=coverage.out | grep total:
-.PHONY: coverage-threshold
-coverage-threshold:
-	$(GO) test -coverprofile=coverage.out ./... >/dev/null
-	@total=$$(go tool cover -func=coverage.out | grep total: | awk '{gsub(/%/,"",$$3); split($$3,a,"."); print a[1]}'); \
-	thresh=70; \
-	if [ $$total -lt $$thresh ]; then \
-		echo "Coverage $$total% below threshold $$thresh%"; exit 1; \
-	else \
-		echo "Coverage $$total% OK (threshold $$thresh%)"; \
-	fi
+	$(GO) test -coverprofile=coverage.out ./...
+	$(GO) tool cover -func=coverage.out
+
+check: check-fmt vet staticcheck test test-race build
